@@ -13,7 +13,7 @@
  * book renders with what it has and fills in as data arrives.
  */
 const AutoData = {
-  OVERPASS: ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'],
+  OVERPASS: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
   DAY_MS: 864e5,
 
   attach(app) {
@@ -25,7 +25,8 @@ const AutoData = {
       this.describe(trip, app.gpxCache);
       refresh('tracks');
     }).then(async () => {
-      await this.nameCols(trip, app.gpxCache).catch(() => {});
+      const named = () => { this.describe(trip, app.gpxCache); refresh('cols'); };
+      await this.nameCols(trip, app.gpxCache, named).catch(() => {});
       this.describe(trip, app.gpxCache);
       refresh('cols');
     });
@@ -72,7 +73,7 @@ const AutoData = {
   },
 
   // ── col names from OpenStreetMap ────────────────────────────────────────
-  async nameCols(trip, cache) {
+  async nameCols(trip, cache, onUpdate) {
     const routes = this._routes(trip).filter(x => cache[x.key]);
     if (!routes.length) return;
     let s = 90, w = 180, n = -90, e = -180;
@@ -80,61 +81,111 @@ const AutoData = {
       if (p.lat < s) s = p.lat; if (p.lat > n) n = p.lat; if (p.lng < w) w = p.lng; if (p.lng > e) e = p.lng;
     }));
     const bb = [s - .02, w - .02, n + .02, e + .02].map(v => v.toFixed(2));
-    const ck = 'osm-cols2-' + bb.join(',');
-    let nodes = null;
-    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.at < 30 * this.DAY_MS) nodes = c.nodes; } catch (err) {}
-    if (!nodes) {
+    const inBox = x => x.lat >= +bb[0] && x.lat <= +bb[2] && x.lng >= +bb[1] && x.lng <= +bb[3];
+    // 1) the OSM extract bundled with the trip (refreshed by a GitHub Action): names show at once
+    const bundled = (window.OSM_FALLBACK || []).filter(inBox);
+    if (bundled.length) { this._matchCols(routes, cache, bundled); if (onUpdate) onUpdate(); }
+    // 2) live Overpass for anything newer, cached for a month
+    const ck = 'osm-cols4-' + bb.join(',');
+    let live = null;
+    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.at < 30 * this.DAY_MS) live = c.nodes; } catch (err) {}
+    if (!live) {
       const box = bb.join(',');
-      const q = `[out:json][timeout:25];(node["mountain_pass"="yes"]["name"](${box});node["natural"="saddle"]["name"](${box});node["natural"="peak"]["name"](${box});node["tourism"="viewpoint"]["name"]["ele"](${box}););out body;`;
-      let data = null;
-      for (const ep of this.OVERPASS) {   // public mirrors: try the next one on 429/502
+      const q = `[out:json][timeout:25];(node["mountain_pass"="yes"]["name"](${box});node["natural"="saddle"]["name"](${box});node["natural"="peak"]["name"](${box});node["tourism"="viewpoint"]["name"]["ele"](${box});node["place"~"^(village|town|hamlet|locality|isolated_dwelling)$"]["name"](${box}););out body;`;
+      for (const ep of this.OVERPASS) {   // public mirrors: try the next one on an error or a hang
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
         try {
-          const res = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+          const res = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
           const txt = await res.text();
-          if (res.ok && txt.trim().startsWith('{')) { data = JSON.parse(txt); break; }
-        } catch (err) {}
+          if (res.ok && txt.trim().startsWith('{')) { live = (JSON.parse(txt).elements || []).map(el => this._osmNode(el)).filter(x => x.name); break; }
+        } catch (err) {} finally { clearTimeout(t); }
       }
-      if (!data) return;
-      nodes = (data.elements || []).map(el => ({
-        name: String(el.tags.name || '').replace(/[<>]/g, ''), lat: el.lat, lng: el.lon,
-        ele: parseFloat(el.tags.ele) || null,
-        kind: el.tags.mountain_pass === 'yes' || el.tags.natural === 'saddle' ? 'pass' : el.tags.natural === 'peak' ? 'peak' : 'view',
-        wikidata: el.tags.wikidata || null,
-        wiki: el.tags.wikipedia ? 'https://' + el.tags.wikipedia.split(':')[0] + '.wikipedia.org/wiki/' + encodeURIComponent(el.tags.wikipedia.split(':').slice(1).join(':')) : null
-      })).filter(x => x.name);
-      try { localStorage.setItem(ck, JSON.stringify({ at: Date.now(), nodes })); } catch (err) {}
+      if (live && live.length) { try { localStorage.setItem(ck, JSON.stringify({ at: Date.now(), nodes: live })); } catch (err) {} }
     }
-    const maxD = { pass: 0.35, peak: 0.3, view: 0.15 };
+    if (!live || !live.length) return;
+    const seen = new Set(live.map(x => x.name + '|' + x.lat.toFixed(3) + '|' + x.lng.toFixed(3)));
+    this._matchCols(routes, cache, live.concat(bundled.filter(x => !seen.has(x.name + '|' + x.lat.toFixed(3) + '|' + x.lng.toFixed(3)))));
+  },
+
+  _matchCols(routes, cache, nodes) {
+    // Tiers, best first: a col or summit at the top, a summit the road passes
+    // just below, a pass nearby, then a Tour-style "Côte de <place>".
+    const maxD = { pass: 0.35, peak: 0.45, view: 0.15 };
+    const mountain = nodes.filter(nd => nd.kind !== 'place');
+    const places = nodes.filter(nd => nd.kind === 'place');
     routes.forEach(({ r, key }) => {
       if (r.cols.some(c => c.fromSheet)) return;
       const gpx = cache[key];
       const cols = [];
+      const used = nd => cols.some(x => x.osmName === nd.name);
+      const pick = (list, test, score) => {
+        let best = null, bs = 1e9;
+        list.forEach(nd => { if (used(nd)) return; const v = test(nd); if (v == null) return; const sc = score(nd, v); if (sc < bs) { bs = sc; best = nd; } });
+        return best;
+      };
       gpx.climbs.forEach(c => {
-        const tr = this.tailRange(gpx, c);
-        let best = null, bd = 9;
-        nodes.forEach(nd => {
-          if (nd.ele && Math.abs(nd.ele - tr.topEle) > 90) return;
-          const d = this._distToRange(gpx, tr, nd);
-          if (d > maxD[nd.kind]) return;
-          const score = d + (nd.kind === 'pass' ? 0 : nd.kind === 'peak' ? 0.15 : 0.2);
-          if (score < bd) { bd = score; best = nd; }
-        });
-        if (best && !cols.some(x => x.name === best.name))
-          cols.push({ name: best.name, summitEle: best.ele || Math.round(tr.topEle), lat: best.lat, lng: best.lng, cyclingcolsUrl: best.wiki, wikidata: best.wikidata, kind: best.kind, osm: true });
+        const tr = this.tailRange(gpx, c), top = gpx.points[tr.top], topEle = tr.topEle;
+        const dRange = nd => this._distToRange(gpx, tr, nd), dTop = nd => this._km(top.lat, top.lng, nd.lat, nd.lng);
+        let best = pick(mountain, nd => {
+          if (nd.ele && Math.abs(nd.ele - topEle) > 90) return null;
+          const d = dRange(nd); return d <= maxD[nd.kind] ? d : null;
+        }, (nd, d) => d + (nd.kind === 'pass' ? 0 : nd.kind === 'peak' ? 0.15 : 0.2));
+        let via = 'top';
+        if (!best) {   // the road tops out just below a summit (Ballon de Servance, Grand Ventron)
+          best = pick(mountain.filter(nd => nd.kind === 'peak' && nd.ele), nd => {
+            const d = dTop(nd); return d <= 1.2 && nd.ele >= topEle - 40 && nd.ele <= topEle + 180 ? d : null;
+          }, (nd, d) => d + (nd.ele - topEle) / 400);
+          via = 'below';
+        }
+        if (!best) {
+          best = pick(mountain.filter(nd => nd.kind === 'pass'), nd => {
+            const d = dTop(nd); return d <= 0.8 && (!nd.ele || Math.abs(nd.ele - topEle) <= 60) ? d : null;
+          }, (nd, d) => d);
+          via = 'near';
+        }
+        if (best) {
+          // a summit or pass next to the road is placed at the road's top, so the climb finds it
+          const at = via === 'top' ? best : top;
+          cols.push({ name: best.name, osmName: best.name, summitEle: via === 'below' ? Math.round(topEle) : (best.ele || Math.round(topEle)), lat: at.lat, lng: at.lng, peakLat: best.lat, peakLng: best.lng, cyclingcolsUrl: best.wiki, wikidata: best.wikidata, kind: best.kind, via, osm: true });
+          return;
+        }
+        // no col: name it after the locality at the top, else the nearest village
+        const pl = pick(places.filter(nd => /locality|isolated_dwelling|hamlet/.test(nd.place)), nd => { const d = dTop(nd); return d <= 0.6 ? d : null; }, (nd, d) => d)
+          || pick(places, nd => { const d = dTop(nd); return d <= 2.5 ? d : null; }, (nd, d) => d + (/village|town/.test(nd.place) ? 0 : 0.4));
+        if (pl) cols.push({ name: this.cote(pl.name), osmName: pl.name, summitEle: Math.round(topEle), lat: top.lat, lng: top.lng, cyclingcolsUrl: null, kind: 'cote', via: 'place', osm: true });
       });
       // Named passes the road goes straight over, even if no big climb ends there
       nodes.forEach(nd => {
-        if (nd.kind !== 'pass' || cols.some(x => x.name === nd.name)) return;
+        if (nd.kind !== 'pass' || cols.some(x => x.osmName === nd.name)) return;
         let bi = -1, bd = 0.08;
         gpx.points.forEach((p, i) => { const d = this._km(p.lat, p.lng, nd.lat, nd.lng); if (d < bd) { bd = d; bi = i; } });
         if (bi < 0 || (nd.ele && Math.abs(nd.ele - gpx.points[bi].ele) > 50) || (nd.ele || gpx.points[bi].ele) < 500) return;
-        cols.push({ name: nd.name, summitEle: nd.ele || Math.round(gpx.points[bi].ele), lat: nd.lat, lng: nd.lng, cyclingcolsUrl: nd.wiki, wikidata: nd.wikidata, kind: nd.kind, osm: true, minor: true });
+        cols.push({ name: nd.name, summitEle: nd.ele || Math.round(gpx.points[bi].ele), lat: nd.lat, lng: nd.lng, cyclingcolsUrl: nd.wiki, wikidata: nd.wikidata, kind: nd.kind, osmName: nd.name, osm: true, minor: true });
       });
       const pos = c => { let bi = 0, bd = 99; gpx.points.forEach((p, i) => { const d = this._km(p.lat, p.lng, c.lat, c.lng); if (d < bd) { bd = d; bi = i; } }); return bi; };
       cols.forEach(c => c.km = Math.round(gpx.points[pos(c)].cumDist / 100) / 10);
       cols.sort((a, b) => a.km - b.km);
       r.cols = cols;
     });
+  },
+  _osmNode(el) {
+    const t = el.tags || {};
+    return {
+      name: String(t.name || '').replace(/[<>]/g, ''), lat: el.lat, lng: el.lon,
+      ele: parseFloat(t.ele) || null,
+      kind: t.mountain_pass === 'yes' || t.natural === 'saddle' ? 'pass' : t.natural === 'peak' ? 'peak' : t.place ? 'place' : 'view',
+      place: t.place || null,
+      wikidata: t.wikidata || null,
+      wiki: t.wikipedia ? 'https://' + t.wikipedia.split(':')[0] + '.wikipedia.org/wiki/' + encodeURIComponent(t.wikipedia.split(':').slice(1).join(':')) : null
+    };
+  },
+  // Tour-style name for a climb without a col: "Côte de Ternuay", "Côte du Thillot"
+  cote(name) {
+    let m = name.match(/^(Le|La|Les)\s+(.+)$/);
+    if (m) return 'Côte ' + { Le: 'du ', La: 'de la ', Les: 'des ' }[m[1]] + m[2];
+    m = name.match(/^L['’](.+)$/);
+    if (m) return "Côte de l'" + m[1];
+    return /^[AEIOUYÉÈÊÂÎÔ]/i.test(name) ? "Côte d'" + name : 'Côte de ' + name;
   },
   // The detector ends a climb at its last steep point, which can sit a few
   // hundred metres before the real top. Look at the last part of the climb and
@@ -163,7 +214,19 @@ const AutoData = {
   },
 
   // ── texts ───────────────────────────────────────────────────────────────
+  // A route in the sheet with only a Strava link (typical for a new short
+  // variant) gets its distance and climbing from the track.
+  fillStats(trip, cache) {
+    this._routes(trip).forEach(({ r, key }) => {
+      const g = cache[key]; if (!g) return;
+      if (r.km == null || r.autoKm) { r.km = Math.round(g.totalDistM / 100) / 10; r.autoKm = true; }
+      if (r.hm == null || r.autoHm) { r.hm = Math.round(g.totalGain / 10) * 10; r.autoHm = true; }
+      if (r.km && r.hm && (r.hmPerKm == null || r.autoKm || r.autoHm)) r.hmPerKm = Math.round(r.hm / r.km * 10) / 10;
+    });
+  },
+
   describe(trip, cache) {
+    this.fillStats(trip, cache);
     const riding = trip.days.map((d, i) => ({ d, i })).filter(x => x.d.longRoute);
     const hardest = riding.slice().sort((a, b) => (b.d.longRoute.hm || 0) - (a.d.longRoute.hm || 0))[0];
     trip.days.forEach((d, i) => {
@@ -172,23 +235,29 @@ const AutoData = {
       const L = d.longRoute;
       if (!L) { set('theme', 'Rustdag'); set('emoji', '😴'); return; }
       const gpx = cache[`${i}-long`];
-      const climbs = gpx ? gpx.climbs.slice().sort((a, b) => b.gain * b.avgGrad - a.gain * a.avgGrad) : [];
       const named = (L.cols || []).map(c => c.name);
       const isHard = hardest && hardest.i === i && riding.length > 2;
       set('theme', isHard ? 'Koninginnenetappe' : (L.hmPerKm || 0) >= 24 ? 'Klimdag' : 'Bergdag');
       set('emoji', isHard ? '👑' : (L.hmPerKm || 0) >= 24 ? '⛰️' : '🚴');
       const major = (L.cols || []).filter(c => !c.minor).map(c => c.name);
       set('funName', (major.length ? major : named).slice(0, 2).join(' & ') || L.name);
-      const bits = [`${String(L.km).replace('.', ',')} km met ${(L.hm || 0).toLocaleString('nl-NL')} hoogtemeters.`];
-      if (climbs.length) {
-        const q = climbs[0];
-        const nm = this._nameFor(L, gpx, q) || `de klim bij km ${Math.round(q.startDistKm)}`;
-        bits.push(`Hoofdgerecht: ${nm}, ${q.lengthKm.toFixed(1).replace('.', ',')} km aan ${String(q.avgGrad).replace('.', ',')}% met stukken tot ${String(q.maxGrad).replace('.', ',')}%.`);
-        if (climbs.length > 1) bits.push(`In totaal ${climbs.length} klimmen${named.length > 1 ? ', onder meer ' + named.slice(0, 3).join(', ') : ''}.`);
-      }
+      const bits = this._story(L, gpx);
       if (d.provisional) bits.push('Nog niet aan een dag gekoppeld in het sheet.');
       set('description', bits.join(' '));
+      d.descriptionShort = d.shortRoute ? this._story(d.shortRoute, cache[`${i}-short`]).join(' ') : null;
     });
+  },
+  _story(R, gpx) {
+    const climbs = gpx ? gpx.climbs.slice().sort((a, b) => b.gain * b.avgGrad - a.gain * a.avgGrad) : [];
+    const named = (R.cols || []).map(c => c.name);
+    const bits = [R.km != null ? `${String(R.km).replace('.', ',')} km met ${(R.hm || 0).toLocaleString('nl-NL')} hoogtemeters.` : ''];
+    if (climbs.length) {
+      const q = climbs[0];
+      const nm = this._nameFor(R, gpx, q) || `de klim bij km ${Math.round(q.startDistKm)}`;
+      bits.push(`Hoofdgerecht: ${nm}, ${q.lengthKm.toFixed(1).replace('.', ',')} km aan ${String(q.avgGrad).replace('.', ',')}% met stukken tot ${String(q.maxGrad).replace('.', ',')}%.`);
+      if (climbs.length > 1) bits.push(`In totaal ${climbs.length} klimmen${named.length > 1 ? ', onder meer ' + named.slice(0, 3).join(', ') : ''}.`);
+    }
+    return bits.filter(Boolean);
   },
   _nameFor(route, gpx, climb) {
     const tr = this.tailRange(gpx, climb);

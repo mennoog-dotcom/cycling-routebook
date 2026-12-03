@@ -128,9 +128,10 @@ const SheetSource = {
   build(src, tabs) {
     const C = this;
     const lib = [];
-    const mk = o => {
-      const name = C.clean(o.name); if (!name) return null;
+    const mk = (o, fallback) => {
       const strava = C.url(o.strava);
+      // a short variant with only a Strava link is named after its long route
+      const name = C.clean(o.name) || (strava && fallback ? fallback + ' (kort)' : ''); if (!name) return null;
       const km0 = C.num(o.km), km = km0 == null ? km0 : Math.round(km0 * 10) / 10, hm = C.num(o.hm);
       return { key: C.stravaId(strava) || 'r-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), id: C.clean(o.id), name, km, hm,
         hmPerKm: km && hm ? Math.round(hm / km * 10) / 10 : null, duration: C.clean(o.duur) || null, strava,
@@ -153,7 +154,7 @@ const SheetSource = {
     const inp = rs.findIndex(r => C.clean(r[0]).toUpperCase() === 'INPUT');
     if (inp >= 0) for (const r of rs.slice(inp + 1)) {
       const L = add(mk({ id: r[0], name: r[1], km: r[2], hm: r[3], duur: r[5], strava: r[6], text: r[7], segment: r[8] }));
-      const S = add(mk({ id: C.clean(r[0]) + 'k', name: r[9], km: r[10], hm: r[11], duur: r[13], strava: r[14], text: r[15], segment: r[16], type: 'kort' }));
+      const S = add(mk({ id: C.clean(r[0]) + 'k', name: r[9], km: r[10], hm: r[11], duur: r[13], strava: r[14], text: r[15], segment: r[16], type: 'kort' }, L && L.name));
       if (L && S) L.shortKey = S.key;
     }
     const sched = [];
@@ -161,7 +162,8 @@ const SheetSource = {
     if (dh >= 0) for (const r of rs.slice(dh + 1, inp >= 0 ? inp : undefined)) {
       const lab = C.clean(r[0]); if (!lab || /totaal/i.test(r[1])) break;
       const L = find(r[1]) || (C.url(r[6]) ? add(mk({ name: r[1], km: r[2], hm: r[3], duur: r[5], strava: r[6], text: r[7], segment: r[8] })) : null);
-      const S = find(r[9]) || (C.url(r[14]) ? add(mk({ name: r[9], km: r[10], hm: r[11], duur: r[13], strava: r[14], text: r[15], segment: r[16], type: 'kort' })) : null);
+      const S = (C.stravaId(r[14]) && lib.find(x => x.key === C.stravaId(r[14]))) || find(r[9])
+        || (C.url(r[14]) ? add(mk({ name: r[9], km: r[10], hm: r[11], duur: r[13], strava: r[14], text: r[15], segment: r[16], type: 'kort' }, L && L.name)) : null);
       sched.push({ label: lab, L, S: S || (L && L.shortKey ? lib.find(x => x.key === L.shortKey) : null),
         note: L ? C.clean(r[7]) : C.clean(r[1]), segLong: C.segmentId(r[8]), segShort: C.segmentId(r[16]) });
     }
