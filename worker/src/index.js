@@ -5,13 +5,14 @@
 //   GET /auth/start       redirect a rider to Strava OAuth
 //   GET /auth/callback    exchange code, store the rider's refresh token in KV
 //   GET /standings        public JSON the site reads (CORS)
+//   GET /route/<id>       route geometry of a Strava route, [[lat,lng,ele],...] (CORS, cached)
 //   GET /sync?key=...     manual sync trigger (protected by SYNC_KEY if set)
 // Plus a cron trigger that runs the same sync automatically.
 //
 // Secrets are provided via env: STRAVA_CLIENT_SECRET (required), SYNC_KEY (optional).
 // Public vars (wrangler.toml): STRAVA_CLIENT_ID, REDIRECT_URI, ALLOW_ORIGIN.
 
-import { CONFIG } from './config.js';
+import { loadConfig } from './sheet.js';
 
 const STRAVA = 'https://www.strava.com';
 const API = 'https://www.strava.com/api/v3';
@@ -21,10 +22,12 @@ export default {
     const url = new URL(request.url);
     const p = url.pathname.replace(/\/$/, '') || '/';
     try {
-      if (p === '/') return htmlPage(statusPage(env));
+      if (p === '/') return htmlPage(statusPage(env, await loadConfig(env)));
       if (p === '/auth/start') return authStart(env);
       if (p === '/auth/callback') return authCallback(url, env);
       if (p === '/standings') return standings(request, env);
+      const rm = p.match(/^\/route\/(\d{1,25})$/);
+      if (rm) return route(rm[1], request, env);
       if (p === '/sync') {
         if (env.SYNC_KEY && url.searchParams.get('key') !== env.SYNC_KEY)
           return json({ error: 'unauthorized' }, 401, env);
@@ -73,6 +76,7 @@ async function authCallback(url, env) {
   if (!tok.access_token) return htmlPage(`<h1>Koppelen mislukt</h1><pre>${esc(JSON.stringify(tok, null, 2))}</pre>`);
 
   const athleteId = String(tok.athlete?.id);
+  const CONFIG = await loadConfig(env);
   const name = CONFIG.riders[athleteId] || tok.athlete?.firstname || 'Renner';
   await env.KOM.put(`rider:${athleteId}`, JSON.stringify({
     athleteId, name, refreshToken: tok.refresh_token, connectedAt: new Date().toISOString()
@@ -86,13 +90,58 @@ async function authCallback(url, env) {
 // ── Standings (public read) ────────────────────────────────────────────────
 async function standings(request, env) {
   if (request.method === 'OPTIONS') return json({}, 204, env);
-  const raw = await env.KOM.get('standings');
+  const year = new URL(request.url).searchParams.get('year');
+  const raw = (year && /^\d{4}$/.test(year) && await env.KOM.get(`standings:${year}`)) || await env.KOM.get('standings');
   const data = raw ? JSON.parse(raw) : { sample: false, updatedAt: null, stageResults: {} };
   return json(data, 200, env);
 }
 
+// ── Route geometry (public read) ───────────────────────────────────────────
+// Lets the site draw a route as soon as its Strava link is in the sheet, with
+// no GPX export. Uses a connected rider's token: the route owner (OWNER_ATHLETE,
+// default 453932) first, then the others. Cached in KV for 7 days.
+async function route(id, request, env) {
+  if (request.method === 'OPTIONS') return json({}, 204, env);
+  const key = `route:${id}`;
+  const hit = await env.KOM.get(key);
+  if (hit) return new Response(hit, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600', ...corsHeaders(env) } });
+
+  const list = await env.KOM.list({ prefix: 'rider:' });
+  const owner = `rider:${env.OWNER_ATHLETE || '453932'}`;
+  const names = list.keys.map(k => k.name).sort((a, b) => (b === owner) - (a === owner));
+  for (const name of names) {
+    let rider;
+    try { rider = JSON.parse(await env.KOM.get(name)); } catch { continue; }
+    try {
+      const token = await accessToken(env, rider);
+      const streams = await getJson(`${API}/routes/${id}/streams`, token);
+      const by = {};
+      (Array.isArray(streams) ? streams : []).forEach(s => { by[s.type] = s.data; });
+      const ll = by.latlng || [], alt = by.altitude || [];
+      if (ll.length < 10) continue;
+      // ~1000 points is plenty for map + profile and keeps the response small
+      const step = Math.max(1, Math.ceil(ll.length / 1000));
+      const pts = [];
+      for (let i = 0; i < ll.length; i += step)
+        pts.push([+ll[i][0].toFixed(5), +ll[i][1].toFixed(5), alt[i] != null ? +(+alt[i]).toFixed(1) : 0]);
+      const last = ll.length - 1;
+      if ((last % step) !== 0) pts.push([+ll[last][0].toFixed(5), +ll[last][1].toFixed(5), alt[last] != null ? +(+alt[last]).toFixed(1) : 0]);
+      const body = JSON.stringify({ id, pts, fetchedAt: new Date().toISOString() });
+      await env.KOM.put(key, body, { expirationTtl: 7 * 86400 });
+      return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600', ...corsHeaders(env) } });
+    } catch (e) { /* not visible to this rider or rate limited: try the next */ }
+  }
+  return json({ error: 'route not available (private, or no connected rider can see it)' }, 404, env);
+}
+
 // ── Sync ───────────────────────────────────────────────────────────────────
 async function syncAll(env) {
+  const CONFIG = await loadConfig(env);
+  const year = String(CONFIG.tripStart).slice(0, 4);
+  // Only pull during the trip week (plus a few days to catch late uploads)
+  const now = Date.now();
+  if (CONFIG.fromSheet && (now < Date.parse(CONFIG.tripStart + 'T00:00:00Z') - 86400e3 || now > Date.parse(CONFIG.tripEnd + 'T23:59:59Z') + 4 * 86400e3))
+    return { skipped: true, updatedAt: null, stageResults: {} };
   const list = await env.KOM.list({ prefix: 'rider:' });
   const best = {}; // slot -> athleteId -> { long, short }
 
@@ -133,7 +182,8 @@ async function syncAll(env) {
   const out = { sample: false, updatedAt: new Date().toISOString(), stageResults: {} };
   for (const slot in best)
     out.stageResults[slot] = Object.entries(best[slot]).map(([riderId, v]) => ({ riderId, long: v.long, short: v.short }));
-  await env.KOM.put('standings', JSON.stringify(out));
+  // Per-year key; the legacy key stays for the 2026 page
+  await env.KOM.put(CONFIG.fromSheet ? `standings:${year}` : 'standings', JSON.stringify(out));
   return out;
 }
 
@@ -185,7 +235,7 @@ function htmlPage(body) {
     <body style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.5;color:#111">${body}</body>`,
     { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
-function statusPage(env) {
+function statusPage(env, CONFIG) {
   const connect = `${(env.REDIRECT_URI || '').replace(/\/auth\/callback$/, '')}/auth/start`;
   return `<h1>🏆 KOM sync</h1>
     <p>Verbind je Strava zodat je tijden op de KOM-segmenten automatisch meetellen in het klassement.</p>

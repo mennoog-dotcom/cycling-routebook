@@ -25,7 +25,12 @@ STRAVA_CLIENT_ID = "32156"
 # https://kom-sync.<your-subdomain>.workers.dev URL — put it here (+ /auth/callback)
 # and set the same domain as the Strava app's "Authorization Callback Domain".
 REDIRECT_URI = "https://kom-sync.mennoog.workers.dev/auth/callback"
-# Your GitHub Pages origin, for CORS on /standings.
+# Planning sheet (shared "anyone with the link can view"). Riders and daily KOM
+# segments are read from its "Renners"/"Sheet9" tab; config.js is the fallback.
+SHEET_ID = "1m1fShTsnR059EHccdC15EqonUw2yzvjJYYVdsigB38o"
+# Strava athlete whose token is tried first for /route/<id> (the route owner).
+OWNER_ATHLETE = "453932"
+# Your GitHub Pages origin, for CORS on /standings and /route.
 ALLOW_ORIGIN = "https://mennoog-dotcom.github.io"
 
 # Secret (NOT here) — set with:  wrangler secret put STRAVA_CLIENT_SECRET

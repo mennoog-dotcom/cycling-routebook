@@ -1139,3 +1139,44 @@ html, body, .day-info-panel, .overview-left, .trip-card, .day-card, #nav {
   .pr-climb-prof svg { border: 1px solid #d1d5db; }
   .pr-climb-note { font-size: 10.5px; color: #374151; margin-top: 5px; }
 }
+
+/* ── 2027: sheet-driven trips ─────────────────────────────────────────── */
+.wx-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  background: var(--bg3); color: var(--text); font-size: .78rem; font-weight: 600; white-space: nowrap; vertical-align: 1px; }
+.wx-chip em { font-style: normal; font-weight: 400; color: var(--muted); }
+.wx-chip.forecast { box-shadow: inset 0 0 0 1px var(--orange); }
+.prov-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: .72rem; font-weight: 600;
+  background: var(--orange-dim); color: var(--orange); text-transform: none; letter-spacing: 0; }
+.source-line { flex-basis: 100%; font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.source-line a { color: var(--orange); }
+.wx-box .stat-label { white-space: nowrap; }
+
+/* ── Race-style presentation (week strip, stage pictograms, passing times) ── */
+.stage-type { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); vertical-align: -3px; margin-right: 6px; }
+.stage-picto { display: inline-block; flex: none; }
+.week-strip-wrap { margin: 4px 0 16px; }
+.ws-title { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.ws-title span { font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.week-strip { display: flex; gap: 4px; }
+.week-strip > .ws-cell { flex: 1 1 0; }
+.week-strip > .ws-cell.rest { flex: 0 0 30px; padding: 5px 2px 4px; text-align: center; }
+.ws-cell.rest .ws-cell-head { justify-content: center; }
+.ws-cell { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 5px 4px; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; transition: border-color .15s; }
+.ws-cell:hover, .ws-cell:focus-visible { border-color: var(--orange); outline: none; }
+.ws-cell.rest { cursor: default; opacity: .55; }
+.ws-cell-head { display: flex; align-items: center; justify-content: space-between; font-size: .72rem; color: var(--muted); }
+.ws-cell-head b { color: var(--text); }
+.ws-svg { display: block; width: 100%; height: 44px; margin: 2px 0; }
+.ws-rest { height: 44px; display: flex; align-items: center; justify-content: center; font-size: .7rem; color: var(--muted); }
+.ws-cell-foot { font-size: .62rem; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timetable .tt-note { font-size: .74rem; color: var(--muted); margin: -2px 0 8px; }
+.tt-scroll { overflow-x: auto; }
+.tt { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.tt th { font-size: .66rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.tt td { padding: 6px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tt td.tt-km { color: var(--muted); width: 3.2em; }
+.tt td.tt-name { text-align: left; white-space: normal; }
+.tt td.tt-name small { display: block; color: var(--muted); font-size: .68rem; }
+.tt tr.tt-col td.tt-name { font-weight: 600; }
+.tt-cat { display: inline-block; min-width: 1.6em; padding: 1px 4px; margin-right: 6px; border-radius: 4px; color: #fff; font-size: .62rem; font-weight: 700; text-align: center; }
+.tt-ico { display: inline-block; width: 1.6em; margin-right: 6px; text-align: center; }
