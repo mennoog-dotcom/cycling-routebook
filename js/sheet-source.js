@@ -188,7 +188,8 @@ const SheetSource = {
     });
 
     // Dates: Trip tab "start", else daily-segment dates of this year
-    let start = C.date(kv.start || kv.startdatum || kv.datum), startEstimated = false;
+    // Trip tab start wins; else the date in the trip config; else last year's + 364 days
+    let start = C.date(kv.start || kv.startdatum || kv.datum) || C.date(src.start), startEstimated = false;
     if (!start) {
       const first = segRows[sched[0].label.toLowerCase()];
       if (first && first.date && first.date.startsWith(String(src.year))) start = first.date;
@@ -235,7 +236,7 @@ const SheetSource = {
       destination: C.clean(kv.bestemming || kv.titel) || src.destination,
       basecamp: C.clean(kv.basis) || src.basecamp,
       center: src.center, defaultZoom: src.defaultZoom,
-      days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null, startEstimated,
+      days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null, startEstimated, end: C.date(kv.eind || kv.einddatum || kv.terug) || C.date(src.end) || null,
       useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId, site: src.site || null
     };
 
