@@ -1,8 +1,11 @@
-// Refreshes trips/<trip>/osm.js: the passes, summits, viewpoints and villages
-// along the routes in the trip's Google Sheet, from OpenStreetMap (Overpass).
-// The site names every climb from this file straight away and only uses the
-// live Overpass API on top, so col names no longer depend on a busy public
-// server answering in the visitor's browser. Run by .github/workflows/osm.yml.
+// Keeps a trip's bundled data in step with its Google Sheet, so the site needs
+// no live third-party server to show names and tracks:
+//  - trips/<trip>/routes.js: the track of every Strava route in the sheet
+//    (new routes are fetched from the KOM worker and stored)
+//  - trips/<trip>/osm.js: passes, summits, viewpoints and villages along the
+//    routes from OpenStreetMap (Overpass), plus the house address from the
+//    sheet geocoded with Nominatim (ROUTEBOOK_GEO)
+// Run by .github/workflows/osm.yml.
 // Usage: node scripts/update-osm.mjs   (no dependencies, Node 18+)
 
 import fs from 'node:fs';
@@ -23,16 +26,52 @@ async function get(url, opts = {}, ms = 30000) {
   finally { clearTimeout(t); }
 }
 
+async function sheetTab(sheetId, tab) {
+  try {
+    const r = await get(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(tab)}`);
+    return r.ok ? await r.text() : '';
+  } catch (e) { console.warn('sheet tab', tab, e.message); return ''; }
+}
 async function sheetRouteIds(sheetId) {
   const ids = new Set();
-  for (const tab of ['Rittenschema', 'Schema']) {
-    try {
-      const r = await get(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(tab)}`);
-      if (!r.ok) continue;
-      for (const m of (await r.text()).matchAll(/strava\.com\/routes\/(\d+)/g)) ids.add(m[1]);
-    } catch (e) { console.warn('sheet tab', tab, e.message); }
-  }
+  for (const tab of ['Rittenschema', 'Schema'])
+    for (const m of (await sheetTab(sheetId, tab)).matchAll(/strava\.com\/routes\/(\d+)/g)) ids.add(m[1]);
   return [...ids];
+}
+// "Huisadres | <address>" in the Renners/Sheet9 tab (or adres/verblijf in a Trip tab)
+async function sheetAddress(sheetId) {
+  for (const tab of ['Trip', 'Renners', 'Sheet9']) {
+    const m = (await sheetTab(sheetId, tab)).match(/^"(?:huis|adres|verblijf|accommodatie|onderkomen)[^"]*","([^"]+)"/im);
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  return null;
+}
+async function geocode(address) {
+  const tries = [address, address.replace(/\bChem\.\s/i, 'Chemin ').replace(/\bRte\.?\s/i, 'Route ').replace(/\bAv\.\s/i, 'Avenue '),
+    address.replace(/^\s*\d+\s*(bis|ter)?\s*/i, ''), (address.match(/\b\d{4,5}\s+[^,]+/) || [''])[0]];
+  for (const q of [...new Set(tries)].filter(Boolean)) {
+    try {
+      const r = await get('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q));
+      const j = r.ok ? await r.json() : [];
+      if (j[0]) return { lat: +(+j[0].lat).toFixed(5), lng: +(+j[0].lon).toFixed(5), exact: q === tries[0] || q === tries[1] || q === tries[2] };
+    } catch (e) { console.warn('geocode', e.message); }
+    await new Promise(r => setTimeout(r, 1100));   // Nominatim: at most one request a second
+  }
+  return null;
+}
+function writeTracks(dir, tracks) {
+  const file = `${dir}/routes.js`;
+  const body = `/* Route geometry keyed by Strava route id, so a route keeps its track when
+ * it moves to another day in the sheet. Auto-filled by the GitHub Action
+ * (scripts/update-osm.mjs) from the KOM worker's /route/<id>; the site still
+ * asks the worker for any route that is not here yet. */
+window.ROUTE_TRACKS = Object.assign(window.ROUTE_TRACKS || {}, {
+${Object.keys(tracks).sort().map(id => `  '${id}': ${JSON.stringify(tracks[id])}`).join(',\n')}
+});
+`;
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === body) return;
+  fs.writeFileSync(file, body);
+  console.log(dir, ': wrote', Object.keys(tracks).length, 'tracks');
 }
 
 function node(el) {
@@ -61,6 +100,17 @@ async function refresh(dir) {
       if (j && Array.isArray(j.pts) && j.pts.length > 10) tracks[id] = j.pts;
       else console.warn('no track for route', id, r.status);
     } catch (e) { console.warn('route', id, e.message); }
+  }
+  writeTracks(dir, tracks);
+  const address = await sheetAddress(src.sheetId);
+  let geo = {};
+  if (address) {
+    const old = { window: {} };
+    try { vm.runInNewContext(fs.readFileSync(`${dir}/osm.js`, 'utf8'), old); } catch (e) {}
+    const known = (old.window.ROUTEBOOK_GEO || {})[address.toLowerCase()];
+    const g = await geocode(address) || (known && { lat: known[0], lng: known[1] });   // keep the last answer when Nominatim is busy
+    console.log(dir, ': address', g ? `found (${g.exact ? 'street' : 'town'})` : 'not found');
+    if (g) geo[address.toLowerCase()] = [g.lat, g.lng];
   }
   const pts = ids.flatMap(id => tracks[id] || []).filter((p, i) => i % 3 === 0);
   if (!pts.length) return console.log(dir, ': no tracks, skipped');
@@ -95,6 +145,7 @@ async function refresh(dir) {
 window.OSM_FALLBACK = (window.OSM_FALLBACK || []).concat([
 ${nodes.map(o => JSON.stringify(o)).join(',\n')}
 ]);
+window.ROUTEBOOK_GEO = Object.assign(window.ROUTEBOOK_GEO || {}, ${JSON.stringify(geo)});
 `;
   const file = `${dir}/osm.js`;
   if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === body) return console.log(dir, ': unchanged');

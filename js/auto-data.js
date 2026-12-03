@@ -21,7 +21,9 @@ const AutoData = {
     if (!trip || !trip.useRouteTracks || trip._autoAttached) return;
     trip._autoAttached = true;
     const refresh = kind => { if (app.trip === trip) app._autoRefresh(kind); };
+    this.locateBase(trip, app.gpxCache);
     this.loadTracks(trip, app.gpxCache, () => {
+      if (this.locateBase(trip, app.gpxCache)) refresh('base');
       this.describe(trip, app.gpxCache);
       refresh('tracks');
     }).then(async () => {
@@ -32,6 +34,30 @@ const AutoData = {
     });
     this.weather(trip).then(ok => { if (ok) refresh('weather'); }).catch(() => {});
     this.describe(trip, app.gpxCache);
+  },
+
+  // ── where we stay ───────────────────────────────────────────────────────
+  // The address in the sheet is geocoded by the GitHub Action (ROUTEBOOK_GEO
+  // in osm.js). Until that has run: the spot where the routes start, if they
+  // share one near the town, else the town itself. Returns true when it moved.
+  locateBase(trip, cache) {
+    if (!trip.address) return false;
+    const prev = trip.base, key = trip.address.trim().toLowerCase();
+    const g = (window.ROUTEBOOK_GEO || {})[key];
+    let base = g ? { lat: g[0], lng: g[1], how: 'adres' } : null;
+    if (!base) {
+      const town = (trip.basecamp || '').toLowerCase();
+      const tn = (window.OSM_FALLBACK || []).find(n => n.kind === 'place' && n.name.toLowerCase() === town);
+      const starts = this._routes(trip).map(x => cache && cache[x.key] && cache[x.key].points[0]).filter(Boolean);
+      const shared = starts.filter(a => starts.filter(b => this._km(a.lat, a.lng, b.lat, b.lng) < 0.3).length >= Math.max(2, starts.length / 2));
+      if (shared.length && (!tn || this._km(shared[0].lat, shared[0].lng, tn.lat, tn.lng) < 6)) base = { lat: shared[0].lat, lng: shared[0].lng, how: 'start' };
+      else if (tn) base = { lat: tn.lat, lng: tn.lng, how: 'dorp' };
+    }
+    if (!base) return false;
+    base.address = trip.address;
+    trip.base = base;
+    trip.center = [base.lng, base.lat];   // weather, sun times and the first map view
+    return !prev || prev.lat !== base.lat || prev.lng !== base.lng;
   },
 
   _routes(trip) {
@@ -74,6 +100,7 @@ const AutoData = {
 
   // ── col names from OpenStreetMap ────────────────────────────────────────
   async nameCols(trip, cache, onUpdate) {
+    this._home = trip.base ? { lat: trip.base.lat, lng: trip.base.lng, street: this.street(trip.address) } : null;
     const routes = this._routes(trip).filter(x => cache[x.key]);
     if (!routes.length) return;
     let s = 90, w = 180, n = -90, e = -180;
@@ -149,6 +176,12 @@ const AutoData = {
           cols.push({ name: best.name, osmName: best.name, summitEle: via === 'below' ? Math.round(topEle) : (best.ele || Math.round(topEle)), lat: at.lat, lng: at.lng, peakLat: best.lat, peakLng: best.lng, cyclingcolsUrl: best.wiki, wikidata: best.wikidata, kind: best.kind, via, osm: true });
           return;
         }
+        // the climb up to the house: named after its street ("Chemin du Frenat" → "Côte du Frenat")
+        const home = this._home;
+        if (home && home.street && dTop(home) < 0.8) {
+          const nm = this.cote(home.street);
+          if (!cols.some(x => x.name === nm)) { cols.push({ name: nm, osmName: 'home:' + home.street, summitEle: Math.round(topEle), lat: top.lat, lng: top.lng, cyclingcolsUrl: null, kind: 'cote', via: 'home', osm: true }); return; }
+        }
         // no col: name it after a hamlet at the top, else the nearest village,
         // else a named spot (lieu-dit); boundary stones are skipped
         const near = (re, km) => pick(places.filter(nd => re.test(nd.place) && !/^borne\b/i.test(nd.name)), nd => { const d = dTop(nd); return d <= km ? d : null; }, (nd, d) => d);
@@ -179,6 +212,16 @@ const AutoData = {
       wikidata: t.wikidata || null,
       wiki: t.wikipedia ? 'https://' + t.wikipedia.split(':')[0] + '.wikipedia.org/wiki/' + encodeURIComponent(t.wikipedia.split(':').slice(1).join(':')) : null
     };
+  },
+  // "6 Bis Chem. du Frenat, 88160 …" → "Le Frenat"; null when there is no street name
+  street(addr) {
+    const first = String(addr || '').split(',')[0].replace(/^\s*\d+\s*(bis|ter|[a-z])?\s+/i, '').trim();
+    const m = first.match(/^(?:chem\.?|chemin|rue|route|rte\.?|impasse|imp\.?|allée|all\.?|avenue|av\.?|place|pl\.?|lieu-dit|ld)\s+(.+)$/i);
+    if (!m) return null;
+    let rest = m[1].trim();
+    const art = rest.match(/^(du|de la|des|de l['’]|de|d['’])\s*(.+)$/i);
+    if (art) rest = ({ 'du': 'Le ', 'de la': 'La ', 'des': 'Les ' }[art[1].toLowerCase()] || '') + art[2];
+    return rest;
   },
   // Tour-style name for a climb without a col: "Côte de Ternuay", "Côte du Thillot"
   cote(name) {
@@ -240,8 +283,9 @@ const AutoData = {
       const isHard = hardest && hardest.i === i && riding.length > 2;
       set('theme', isHard ? 'Koninginnenetappe' : (L.hmPerKm || 0) >= 24 ? 'Klimdag' : 'Bergdag');
       set('emoji', isHard ? '👑' : (L.hmPerKm || 0) >= 24 ? '⛰️' : '🚴');
-      const major = (L.cols || []).filter(c => !c.minor).map(c => c.name);
-      set('funName', (major.length ? major : named).slice(0, 2).join(' & ') || L.name);
+      // the stage is named after its real cols; a day of only côtes keeps the route's name
+      const real = (L.cols || []).filter(c => !c.minor && c.kind !== 'cote').map(c => c.name);
+      set('funName', real.slice(0, 2).join(' & ') || L.name);
       const bits = this._story(L, gpx);
       if (d.provisional) bits.push('Nog niet aan een dag gekoppeld in het sheet.');
       set('description', bits.join(' '));

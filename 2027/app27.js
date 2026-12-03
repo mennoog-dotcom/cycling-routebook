@@ -273,8 +273,17 @@
     const m = new maplibregl.Marker({ element: el, anchor }).setLngLat(lngLat).addTo(S.map);
     S.markers.push(m); return m;
   }
+  // the house we stay in, from the address in the sheet
+  function homeMarker() {
+    const b = S.trip && S.trip.base; if (!b) return;
+    const el = document.createElement('div'); el.className = 'mk-wrap mk-homew';
+    el.innerHTML = `<div class="mk-home" title="${esc(b.address || 'Ons huis')}"><span class="ico">🏠</span><span class="lab">Huis</span></div>`;
+    addMarker(el, [b.lng, b.lat], 'bottom');
+  }
+  const nearHome = (p, km = 1) => { const b = S.trip && S.trip.base; return !!(b && p && haversine(b.lat, b.lng, p.lat, p.lng) < km); };
   function weekMarkers() {
     clearMarkers();
+    homeMarker();
     riding().forEach(({ i }) => {
       const gpx = gpxOf(i, 'long'); if (!gpx) return;
       let top = gpx.points[0]; gpx.points.forEach(p => { if (p.ele > top.ele) top = p; });
@@ -290,8 +299,9 @@
   function stageMarkers(i) {
     clearMarkers();
     const gpx = gpxOf(i); if (!gpx) return;
-    const st = document.createElement('div'); st.className = 'mk-start'; st.title = 'Start en finish';
-    addMarker(st, [gpx.points[0].lng, gpx.points[0].lat], 'center');
+    homeMarker();
+    const p0 = gpx.points[0];
+    if (!nearHome(p0, 0.4)) { const st = document.createElement('div'); st.className = 'mk-start'; st.title = 'Start'; addMarker(st, [p0.lng, p0.lat], 'center'); }
     climbsOf(i).forEach((c, k) => {
       const el = document.createElement('div');
       el.className = 'mk-wrap mk-colw'; el.dataset.ch = 'c' + k;
@@ -500,6 +510,7 @@
       <h1 class="stage-title">${esc(d.funName || r.name)}</h1>
       <div class="stage-sub">${esc(r.name)}</div>
       <div class="type-line">${RaceStyle.pictogram(type, 22)}<span>${esc(type.label)}${d.theme ? ' · ' + esc(d.theme) : ''}</span></div>
+      ${gpx && S.trip.base ? homeLine(gpx) : ''}
       <div class="big-stats">
         <div class="bs"><b>${nl(r.km)}</b><span>km</span></div>
         <div class="bs"><b>${nl(r.hm)}</b><span>hoogtemeters</span></div>
@@ -532,11 +543,16 @@
       ${intro}${items.map(x => x.html).join('')}${finish}
     </div>`;
   }
+  function homeLine(gpx) {
+    const a = nearHome(gpx.points[0], 0.6), z = nearHome(gpx.points[gpx.points.length - 1], 0.6);
+    const t = a && z ? 'Start en finish bij het huis' : a ? 'Start bij het huis' : z ? 'Finish bij het huis' : '';
+    return t ? `<div class="home-line">🏠 ${t}${S.trip.basecamp ? ` · ${esc(S.trip.basecamp)}` : ''}</div>` : '';
+  }
   function climbChapter(i, c, k) {
     const gpx = gpxOf(i), pace = k => fmtClock(startMin() + hoursOf(gpx, k)[c.endIdx] * 60 + pauseBefore(i, c.endDistKm));
     const w = S.wiki[c.col && c.col.name];
     return `<section class="chapter" data-ch="c${k}">
-      <div class="ch-km">km ${dec(c.startDistKm)} – ${dec(c.endDistKm)}${c.col && c.col.kind === 'peak' ? ' · top' : ''}</div>
+      <div class="ch-km">km ${dec(c.startDistKm)} – ${dec(c.endDistKm)}${c.col && c.col.kind === 'peak' ? ' · top' : ''}${nearHome(c.top, 0.8) ? ' · 🏠 klim naar huis' : ''}</div>
       <div class="ch-head">${catBadge(c.cat)}<h2>${esc(c.name)}</h2></div>
       <figure class="ch-photo${w && w.img ? ' has' : ''}" data-wiki="${esc(c.col ? c.col.name : '')}">${w && w.img ? photoHtml(w) : ''}</figure>
       <div class="ch-stats">

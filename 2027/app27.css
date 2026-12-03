@@ -362,3 +362,10 @@ body.flying .mk-colw { visibility: hidden; }
 /* short variant line on a week card */
 .sc-alt { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; font-size: 12.5px; color: var(--muted, #9aa0a6); }
 .sc-alt .tag { margin: 0; }
+
+/* the house from the sheet's address */
+.mk-homew { pointer-events: none; }
+.mk-home { display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 12px; box-shadow: 0 0 0 3px rgba(0,0,0,.3), 0 8px 20px rgba(0,0,0,.4); pointer-events: auto; white-space: nowrap; }
+.mk-home .ico { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: rgba(255,255,255,.55); font-size: 13px; }
+body.flying .mk-homew { display: none; }
+.home-line { margin: 6px 0 2px; font-size: 13px; color: var(--muted); }

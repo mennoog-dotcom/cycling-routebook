@@ -1,12 +1,13 @@
-# Keeps the col names complete without anyone doing anything: once a day (and
-# whenever this workflow or its script changes) it reads the routes from the
-# trip's Google Sheet, asks OpenStreetMap for the passes, summits and villages
-# along them, and commits trips/<trip>/osm.js when something changed.
-name: Refresh col names from OpenStreetMap
+# Keeps the site in step with the Google Sheet without anyone doing anything:
+# every hour (and whenever this workflow or its script changes) it reads the
+# routes and the house address from the sheet, stores new route tracks, asks
+# OpenStreetMap for the passes, summits and villages along them, and commits
+# trips/<trip>/routes.js and osm.js when something changed.
+name: Sync routes and col names from the sheet
 
 on:
   schedule:
-    - cron: '23 4 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
   push:
     paths:
@@ -35,6 +36,6 @@ jobs:
           if git diff --quiet -- trips; then echo "No changes"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add trips/*/osm.js
-          git commit -m "Refresh col names from OpenStreetMap"
+          git add trips/*/osm.js trips/*/routes.js
+          git commit -m "Sync routes and col names from the sheet"
           git push
