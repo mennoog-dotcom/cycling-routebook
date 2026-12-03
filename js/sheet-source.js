@@ -188,10 +188,13 @@ const SheetSource = {
     });
 
     // Dates: Trip tab "start", else daily-segment dates of this year
-    let start = C.date(kv.start || kv.startdatum || kv.datum);
+    let start = C.date(kv.start || kv.startdatum || kv.datum), startEstimated = false;
     if (!start) {
       const first = segRows[sched[0].label.toLowerCase()];
       if (first && first.date && first.date.startsWith(String(src.year))) start = first.date;
+      // Only last year's dates in the sheet: assume the same week (364 days =
+      // same weekday) and flag it, so countdown and weather work from day one.
+      else if (first && first.date && first.date.startsWith(String(src.year - 1))) { start = C.addDays(first.date, 364); startEstimated = true; }
     }
 
     // Optional tabs
@@ -232,8 +235,8 @@ const SheetSource = {
       destination: C.clean(kv.bestemming || kv.titel) || src.destination,
       basecamp: C.clean(kv.basis) || src.basecamp,
       center: src.center, defaultZoom: src.defaultZoom,
-      days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null,
-      useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId
+      days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null, startEstimated,
+      useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId, site: src.site || null
     };
 
     let competition = null;

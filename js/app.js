@@ -108,8 +108,11 @@ const App = {
   // ─── OVERVIEW ────────────────────────────────────────────────────────────
 
   loadTrip(year) {
-    this.trip = window[`TRIP_${year}`];
-    if (!this.trip) return;
+    const t = window[`TRIP_${year}`];
+    if (!t) return;
+    // Sheet-driven trips have their own immersive page; ?classic=1 keeps this view
+    if (t.site && !/[?&]classic=1/.test(location.search)) { location.href = t.site; return; }
+    this.trip = t;
     this.competition = window[`COMPETITION_${year}`] || null;
     document.getElementById('btn-competition').style.display = this.competition ? '' : 'none';
     this.gpxCache = {};

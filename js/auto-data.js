@@ -80,7 +80,7 @@ const AutoData = {
       if (p.lat < s) s = p.lat; if (p.lat > n) n = p.lat; if (p.lng < w) w = p.lng; if (p.lng > e) e = p.lng;
     }));
     const bb = [s - .02, w - .02, n + .02, e + .02].map(v => v.toFixed(2));
-    const ck = 'osm-cols-' + bb.join(',');
+    const ck = 'osm-cols2-' + bb.join(',');
     let nodes = null;
     try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.at < 30 * this.DAY_MS) nodes = c.nodes; } catch (err) {}
     if (!nodes) {
@@ -99,6 +99,7 @@ const AutoData = {
         name: String(el.tags.name || '').replace(/[<>]/g, ''), lat: el.lat, lng: el.lon,
         ele: parseFloat(el.tags.ele) || null,
         kind: el.tags.mountain_pass === 'yes' || el.tags.natural === 'saddle' ? 'pass' : el.tags.natural === 'peak' ? 'peak' : 'view',
+        wikidata: el.tags.wikidata || null,
         wiki: el.tags.wikipedia ? 'https://' + el.tags.wikipedia.split(':')[0] + '.wikipedia.org/wiki/' + encodeURIComponent(el.tags.wikipedia.split(':').slice(1).join(':')) : null
       })).filter(x => x.name);
       try { localStorage.setItem(ck, JSON.stringify({ at: Date.now(), nodes })); } catch (err) {}
@@ -119,7 +120,7 @@ const AutoData = {
           if (score < bd) { bd = score; best = nd; }
         });
         if (best && !cols.some(x => x.name === best.name))
-          cols.push({ name: best.name, summitEle: best.ele || Math.round(tr.topEle), lat: best.lat, lng: best.lng, cyclingcolsUrl: best.wiki, osm: true });
+          cols.push({ name: best.name, summitEle: best.ele || Math.round(tr.topEle), lat: best.lat, lng: best.lng, cyclingcolsUrl: best.wiki, wikidata: best.wikidata, kind: best.kind, osm: true });
       });
       // Named passes the road goes straight over, even if no big climb ends there
       nodes.forEach(nd => {
@@ -127,7 +128,7 @@ const AutoData = {
         let bi = -1, bd = 0.08;
         gpx.points.forEach((p, i) => { const d = this._km(p.lat, p.lng, nd.lat, nd.lng); if (d < bd) { bd = d; bi = i; } });
         if (bi < 0 || (nd.ele && Math.abs(nd.ele - gpx.points[bi].ele) > 50) || (nd.ele || gpx.points[bi].ele) < 500) return;
-        cols.push({ name: nd.name, summitEle: nd.ele || Math.round(gpx.points[bi].ele), lat: nd.lat, lng: nd.lng, cyclingcolsUrl: nd.wiki, osm: true, minor: true });
+        cols.push({ name: nd.name, summitEle: nd.ele || Math.round(gpx.points[bi].ele), lat: nd.lat, lng: nd.lng, cyclingcolsUrl: nd.wiki, wikidata: nd.wikidata, kind: nd.kind, osm: true, minor: true });
       });
       const pos = c => { let bi = 0, bd = 99; gpx.points.forEach((p, i) => { const d = this._km(p.lat, p.lng, c.lat, c.lng); if (d < bd) { bd = d; bi = i; } }); return bi; };
       cols.forEach(c => c.km = Math.round(gpx.points[pos(c)].cumDist / 100) / 10);
