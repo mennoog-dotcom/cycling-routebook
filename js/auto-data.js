@@ -21,7 +21,9 @@ const AutoData = {
     if (!trip || !trip.useRouteTracks || trip._autoAttached) return;
     trip._autoAttached = true;
     const refresh = kind => { if (app.trip === trip) app._autoRefresh(kind); };
+    this.locateBase(trip, app.gpxCache);
     this.loadTracks(trip, app.gpxCache, () => {
+      if (this.locateBase(trip, app.gpxCache)) refresh('base');
       this.describe(trip, app.gpxCache);
       refresh('tracks');
     }).then(async () => {
@@ -32,6 +34,30 @@ const AutoData = {
     });
     this.weather(trip).then(ok => { if (ok) refresh('weather'); }).catch(() => {});
     this.describe(trip, app.gpxCache);
+  },
+
+  // ── where we stay ───────────────────────────────────────────────────────
+  // The address in the sheet is geocoded by the GitHub Action (ROUTEBOOK_GEO
+  // in osm.js). Until that has run: the spot where the routes start, if they
+  // share one near the town, else the town itself. Returns true when it moved.
+  locateBase(trip, cache) {
+    if (!trip.address) return false;
+    const prev = trip.base, key = trip.address.trim().toLowerCase();
+    const g = (window.ROUTEBOOK_GEO || {})[key];
+    let base = g ? { lat: g[0], lng: g[1], how: 'adres' } : null;
+    if (!base) {
+      const town = (trip.basecamp || '').toLowerCase();
+      const tn = (window.OSM_FALLBACK || []).find(n => n.kind === 'place' && n.name.toLowerCase() === town);
+      const starts = this._routes(trip).map(x => cache && cache[x.key] && cache[x.key].points[0]).filter(Boolean);
+      const shared = starts.filter(a => starts.filter(b => this._km(a.lat, a.lng, b.lat, b.lng) < 0.3).length >= Math.max(2, starts.length / 2));
+      if (shared.length && (!tn || this._km(shared[0].lat, shared[0].lng, tn.lat, tn.lng) < 6)) base = { lat: shared[0].lat, lng: shared[0].lng, how: 'start' };
+      else if (tn) base = { lat: tn.lat, lng: tn.lng, how: 'dorp' };
+    }
+    if (!base) return false;
+    base.address = trip.address;
+    trip.base = base;
+    trip.center = [base.lng, base.lat];   // weather, sun times and the first map view
+    return !prev || prev.lat !== base.lat || prev.lng !== base.lng;
   },
 
   _routes(trip) {

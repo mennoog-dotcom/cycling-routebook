@@ -102,6 +102,8 @@ const SheetSource = {
     else s = s.replace(',', '.');
     const n = parseFloat(s); return isFinite(n) ? n : null;
   },
+  // "6 Chem. du Frenat, 88160 Fresse-sur-Moselle, France" → "Fresse-sur-Moselle"
+  town(addr) { const m = String(addr || '').match(/\b\d{4,5}\s+([^,\d]+?)\s*(,|$)/); return m ? m[1].trim() : ''; },
   url(v) { const s = String(v ?? '').trim(); return /^https:\/\//.test(s) ? s : ''; },
   stravaId(u) { const m = String(u || '').match(/routes\/(\d+)/); return m ? m[1] : null; },
   segmentId(v) { const s = String(v ?? '').trim(); const m = s.match(/segments\/(\d+)/); return m ? +m[1] : (/^\d{3,}$/.test(s) ? +s : null); },
@@ -179,12 +181,15 @@ const SheetSource = {
 
     // Riders + daily segments (Sheet9 / Renners)
     const riders = [], segRows = {};
+    let address = C.clean(kv.adres || kv.huisadres || kv.verblijf) || '';
     const rtab = tabs.renners || tabs.sheet9 || [];
     let inSeg = false;
     rtab.forEach(r => {
       const a = C.clean(r[0]), b = String(r[1] ?? '');
       const m = b.match(/strava\.com\/athletes\/(\d+)/);
       if (m && a) riders.push({ id: m[1], name: a });
+      // "Huisadres | 6 Chemin …, 88160 Fresse-sur-Moselle": where we stay
+      if (/^(huis|adres|verblijf|accommodatie|onderkomen|basis)/i.test(a) && C.clean(r[1]) && !address) { address = C.clean(r[1]); return; }
       if (/daily segments/i.test(a)) { inSeg = true; return; }
       if (inSeg && a) segRows[a.toLowerCase()] = { date: C.date(r[1]), long: C.segmentId(r[2]), short: C.segmentId(r[3]) };
     });
@@ -236,7 +241,8 @@ const SheetSource = {
     const trip = {
       year: src.year,
       destination: C.clean(kv.bestemming || kv.titel) || src.destination,
-      basecamp: C.clean(kv.basis) || src.basecamp,
+      basecamp: C.clean(kv.basis) || C.town(address) || src.basecamp,
+      address: address || null,
       center: src.center, defaultZoom: src.defaultZoom,
       days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null, startEstimated, end: C.date(kv.eind || kv.einddatum || kv.terug) || C.date(src.end) || null,
       useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId, site: src.site || null
