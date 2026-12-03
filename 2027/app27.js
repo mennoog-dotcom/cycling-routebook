@@ -363,6 +363,7 @@
     $('#nav-week').classList.toggle('on', S.view === 'week');
     $('#nav-kom').classList.toggle('on', S.view === 'kom');
     bindPanel();
+    if (S.view === 'week') bindAppCard();
     document.title = S.view === 'stage' ? `Etappe ${stageNo(S.day)} · ${days()[S.day].funName || ''} · Vogezen 2027` : 'Vogezen 2027 · Fietsweek';
   }
   function applyView(moveCamera) {
@@ -491,6 +492,7 @@
       <div class="sec-title"><h2>Etappes</h2><span>${t.planned ? '' : 'voorlopige volgorde'}</span></div>
       <div class="cards">${cards}</div>
       ${rest.length ? `<div class="rest-row" style="margin-top:10px">${rest.map(d => `<span>${esc(d.label)} · rustdag</span>`).join('')}</div>` : ''}
+      ${appCard()}
       <footer class="src">
         <span>${t.sourceMode === 'live' ? `Live uit het <a href="https://docs.google.com/spreadsheets/d/${esc(t.sheetId)}/edit" target="_blank" rel="noopener">planningssheet</a>. Wijzig het sheet en deze pagina past zich aan.` : `Offline kopie van het sheet (${esc((t.sourceMode || '').split(':')[1] || '')}).`}</span>
         <span>Cols en kaart: OpenStreetMap · weer: Open-Meteo · foto's: Wikipedia</span>
@@ -1019,9 +1021,85 @@
     S.map.setStyle(buildStyle(), { diff: false });
   }
 
+  // ── phone app: install + offline ────────────────────────────────────────
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function appCard() {
+    const saved = store.get('rb27-offline-at');
+    const canInstall = !standalone() && (S.installEvt || isIOS());
+    return `<section class="app-card" id="app-card">
+      <div class="ac-head"><img src="icons/icon-192.png" alt="" width="52" height="52"><div><b>${standalone() ? 'Mee de bergen in' : 'Neem het routeboek mee'}</b>
+        <span>${standalone() ? 'Je gebruikt de app. Bewaar de kaarten van alle etappes, dan werkt alles ook zonder bereik.' : 'Zet het als app op je telefoon en bewaar de kaarten, dan werkt het ook zonder bereik op de col.'}</span></div></div>
+      <div class="ac-actions">
+        ${canInstall ? `<button class="btn primary" id="btn-install">${isIOS() ? 'Zet op beginscherm' : 'Installeer app'}</button>` : ''}
+        ${'serviceWorker' in navigator ? `<button class="btn${S.offline ? ' busy' : ''}" id="btn-offline"${S.offline ? ` disabled style="--prog:${S.offline.done / S.offline.total * 100}%"` : ''}>${saved ? 'Offline kaarten bijwerken' : 'Bewaar offline'}</button>` : ''}
+      </div>
+      <div class="ac-note" id="ac-note">${S.offline ? `Kaarten opslaan… ${Math.round(S.offline.done / S.offline.total * 100)}%` : S.offlineMsg ? esc(S.offlineMsg) : saved ? `Offline bewaard op ${esc(fmtDate(saved.slice(0, 10)))}.` : 'Kaarten van alle etappes, ongeveer 30 MB. Doe het op wifi.'}</div>
+    </section>`;
+  }
+  function bindAppCard() {
+    const ib = $('#btn-install'), ob = $('#btn-offline'), note = $('#ac-note');
+    if (ib) ib.onclick = async () => {
+      if (S.installEvt) { S.installEvt.prompt(); const r = await S.installEvt.userChoice.catch(() => null); S.installEvt = null; if (r && r.outcome === 'accepted') ib.remove(); return; }
+      note.innerHTML = 'Open deze pagina in <b>Safari</b>, tik op <b>Deel</b> <span aria-hidden="true">⎙</span> en kies <b>Zet op beginscherm</b>.';
+    };
+    if (ob) ob.onclick = () => saveOffline(ob, note);
+  }
+  function tileXY(lat, lng, z) {
+    const n = 2 ** z, x = Math.floor((lng + 180) / 360 * n), r = lat * Math.PI / 180;
+    return [x, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)];
+  }
+  async function saveOffline(btn, note) {
+    const reg = await navigator.serviceWorker.ready.catch(() => null);
+    if (!reg || !reg.active) { note.textContent = 'Nog even geduld, de app wordt klaargezet. Probeer het zo opnieuw.'; return; }
+    btn.disabled = true; note.textContent = 'Kaarten verzamelen…'; S.offlineMsg = null;
+    const urls = new Set(), gpxs = riding().flatMap(({ i }) => [gpxOf(i, 'long'), gpxOf(i, 'short')]).filter(Boolean);
+    let vt = null;
+    try { const tj = await (await fetch('https://tiles.openfreemap.org/planet')).json(); vt = tj.tiles && tj.tiles[0]; } catch (e) {}
+    const dem = 'https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png';
+    const add = (tpl, z, x, y) => { if (tpl) urls.add(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y)); };
+    let s = 90, w = 180, n = -90, e = -180;
+    gpxs.forEach(g => g.points.forEach(p => { s = Math.min(s, p.lat); n = Math.max(n, p.lat); w = Math.min(w, p.lng); e = Math.max(e, p.lng); }));
+    for (let z = 6; z <= 12; z++) {   // the whole area, overview zooms
+      const [x0, y0] = tileXY(n + .02, w - .03, z), [x1, y1] = tileXY(s - .02, e + .03, z);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { add(vt, z, x, y); add(dem, z, x, y); }
+    }
+    gpxs.forEach(g => g.points.forEach((p, k) => {   // close to the road: stage view and flyover
+      if (k % 4) return;
+      const [x, y] = tileXY(p.lat, p.lng, 13); add(vt, 13, x, y); add(dem, 13, x, y);
+      const [a, b] = tileXY(p.lat, p.lng, 14); add(dem, 14, a, b);
+    }));
+    ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic'].forEach(f => ['0-255', '256-511', '8192-8447'].forEach(r => urls.add(`https://tiles.openfreemap.org/fonts/${encodeURIComponent(f)}/${r}.pbf`)));
+    // photos of the named cols
+    const cols = riding().flatMap(({ i }) => climbsOf(i, 'long')).filter(c => c.named && c.col);
+    for (const c of cols) { await loadWiki(c.col).catch(() => {}); const v = S.wiki[c.col.name]; if (v && v.img) urls.add(v.img); }
+    const list = [...urls];
+    const ch = new MessageChannel();
+    ch.port1.onmessage = ev => {
+      const { done, total, failed } = ev.data;
+      S.offline = done === total ? null : ev.data;
+      const b = $('#btn-offline'), nt = $('#ac-note');   // looked up each time: the panel may have re-rendered
+      if (done === total) {
+        store.set('rb27-offline-at', new Date().toISOString());
+        S.offlineMsg = failed > total * 0.2 ? `Deels gelukt (${total - failed} van ${total}). Probeer het later nog eens.` : 'Klaar. Alle etappes werken nu ook zonder bereik.';
+      }
+      if (b) { b.disabled = !!S.offline; b.classList.toggle('busy', !!S.offline); b.style.setProperty('--prog', (done / total * 100) + '%'); if (!S.offline) b.textContent = 'Offline kaarten bijwerken'; }
+      if (nt) nt.textContent = S.offline ? `Kaarten opslaan… ${Math.round(done / total * 100)}%` : S.offlineMsg;
+    };
+    reg.active.postMessage({ type: 'prefetch', urls: list }, [ch.port2]);
+  }
+  function initApp() {
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'week') render(false); });
+    addEventListener('appinstalled', () => { S.installEvt = null; if (S.view === 'week') render(false); });
+    const net = () => document.body.classList.toggle('is-offline', !navigator.onLine);
+    addEventListener('online', net); addEventListener('offline', net); net();
+  }
+
   // ── boot ────────────────────────────────────────────────────────────────
   async function boot() {
     bindGlobal();
+    initApp();
     initMap();
     await SheetSource.loadAll();
     S.trip = window.TRIP_2027 || null;
