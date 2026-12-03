@@ -14,6 +14,35 @@ const App = {
     document.getElementById('btn-competition')?.addEventListener('click', () => { if (this.trip) this._renderCompetition(); });
     this._renderHome();
     this._bindHomeEvents();
+    // Trips driven by a Google Sheet (see js/sheet-source.js) arrive async.
+    if (typeof SheetSource !== 'undefined') SheetSource.loadAll().then(() => {
+      const want = +new URLSearchParams(location.search).get('trip');
+      if (want && window[`TRIP_${want}`] && !this.trip) this.loadTrip(want);
+      else if (!this.trip) this._renderHome();
+    });
+  },
+
+  // Called by AutoData when tracks, col names or weather arrive.
+  _autoRefresh(kind) {
+    const scr = document.querySelector('.screen.active')?.id;
+    if (scr === 'screen-overview') {
+      if (kind === 'weather') this._renderDayCards();
+      else this._renderOverview();
+    } else if (scr === 'screen-day' && this.currentDayIdx != null) {
+      const key = `${this.currentDayIdx}-${this.routeType}`;
+      if (kind === 'weather') this._renderDayContent(this.trip.days[this.currentDayIdx]);
+      else if (kind === 'cols' || !this._dayHadGpx) this._renderDay();
+      this._dayHadGpx = !!this.gpxCache[key];
+    }
+  },
+
+  _weatherChip(day, long) {
+    const w = day && day.weather;
+    if (!w || w.tmax == null) return '';
+    const t = `${Math.round(w.tmax)}°/${Math.round(w.tmin)}°`;
+    const rain = w.kind === 'forecast' && w.rainProb != null ? ` · ${w.rainProb}% regen` : (w.rain ? ` · ${Math.round(w.rain)} mm` : '');
+    const tip = w.kind === 'forecast' ? 'Weersverwachting (Open-Meteo)' : 'Zo was het weer op deze datum vorig jaar (Open-Meteo)';
+    return `<span class="wx-chip ${w.kind}" title="${tip}">${AutoData.wxIcon(w.code)} ${t}${long ? rain : ''}${w.kind === 'lastyear' ? ' <em>vorig jaar</em>' : ''}</span>`;
   },
 
   // ─── EDITOR MODE ─────────────────────────────────────────────────────────
@@ -49,7 +78,7 @@ const App = {
     this._showScreen('home');
     document.getElementById('nav').classList.add('hidden');
     const list = document.getElementById('trip-list');
-    const trips = Object.keys(window).filter(k => k.startsWith('TRIP_')).map(k => window[k]).sort((a, b) => b.year - a.year);
+    const trips = Object.keys(window).filter(k => k.startsWith('TRIP_') && window[k] && Array.isArray(window[k].days)).map(k => window[k]).sort((a, b) => b.year - a.year);
     list.innerHTML = trips.map(t => {
       const riding = t.days.filter(d => d.longRoute || d.shortRoute).length;
       const totalKm  = t.days.reduce((s, d) => s + (d.longRoute?.km  || 0), 0);
@@ -84,7 +113,8 @@ const App = {
     this.competition = window[`COMPETITION_${year}`] || null;
     document.getElementById('btn-competition').style.display = this.competition ? '' : 'none';
     this.gpxCache = {};
-    this._loadAllBundledGpx();
+    if (this.trip.useRouteTracks) { if (typeof AutoData !== 'undefined') AutoData.attach(this); }
+    else this._loadAllBundledGpx();
     this._renderOverview();
   },
 
@@ -284,8 +314,11 @@ const App = {
       <div class="stat-pill">🚴 ${riding.length} ritdagen</div>
       <div class="stat-pill">📏 ${Math.round(totalKm)} km</div>
       <div class="stat-pill">⛰️ ${totalHm.toLocaleString()} hm</div>
-      <div class="stat-pill">📍 ${this.trip.basecamp}</div>
-      ${this.competition ? `<button class="stat-kom-btn" onclick="App._renderCompetition()">🏆 KOM-klassement →</button>` : ''}`;
+      ${this.trip.basecamp ? `<div class="stat-pill">📍 ${this._esc(this.trip.basecamp)}</div>` : ''}
+      ${this.competition ? `<button class="stat-kom-btn" onclick="App._renderCompetition()">🏆 KOM-klassement →</button>` : ''}
+      ${this.trip.sourceMode ? `<div class="source-line">${this.trip.sourceMode === 'live'
+        ? `Live uit het <a href="https://docs.google.com/spreadsheets/d/${this.trip.sheetId}/edit" target="_blank" rel="noopener">planningssheet</a>`
+        : `Offline kopie van het sheet (${this._esc(this.trip.sourceMode.split(':')[1] || '')})`}${this.trip.planned ? '' : ' · dagen nog niet ingepland, voorlopige volgorde'}</div>` : ''}`;
 
     this.overviewRouteType = 'long';
 
@@ -340,8 +373,8 @@ const App = {
             ${ed ? '<span class="day-drag-handle" title="Sleep om dagen te wisselen">⠿ sleep</span>' : ''}
             <div class="day-card-emoji" style="${hasRide ? `border-left: 3px solid ${dotColor}; padding-left:6px` : ''}">${this._dayIcon(day)}</div>
             <div class="day-card-label">
-              <span class="day-name">Dag ${slot.dayNum} · ${slot.label}</span>
-              <span class="day-theme">${day.theme}</span>
+              <span class="day-name">Dag ${slot.dayNum} · ${slot.label}${slot.date ? ' · ' + new Date(slot.date + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''} ${this._weatherChip(slot)}</span>
+              <span class="day-theme">${this._esc(day.theme)}${day.provisional ? ' <span class="prov-badge" title="Nog niet aan een dag gekoppeld in het sheet">voorlopig</span>' : ''}</span>
             </div>
           </div>
           ${hasRide ? `<div class="day-card-right">${this._starsHtml(stars)}<span class="day-card-arrow">›</span></div>` : ''}
@@ -848,7 +881,7 @@ const App = {
 
   _loadBundledGpx(idx) {
     const bundle = window.GPX_BUNDLE;
-    if (!bundle) return;
+    if (!bundle || this.trip.useRouteTracks) return;
     ['long', 'short'].forEach(type => {
       const key = `${idx}-${type}`;
       if (bundle[key] && !this.gpxCache[key]) this.gpxCache[key] = GPXParser.fromBundle(bundle[key]);
@@ -943,6 +976,18 @@ const App = {
     });
   },
 
+  _weatherBox(slot) {
+    const w = slot && slot.weather; if (!w || w.tmax == null) return '';
+    const gpx = this.gpxCache[`${this.currentDayIdx}-${this.routeType}`];
+    let top = '';
+    if (gpx && this.trip.weatherElevation != null) {
+      const maxEle = Math.max(...gpx.points.map(p => p.ele));
+      const t = w.tmax - 6.5 * (maxEle - this.trip.weatherElevation) / 1000;
+      top = ` · top ±${Math.round(t)}°`;
+    }
+    return `<div class="stat-box wx-box" title="${w.kind === 'forecast' ? 'Verwachting Open-Meteo' : 'Weer op deze datum vorig jaar (Open-Meteo)'}"><div class="stat-value">${AutoData.wxIcon(w.code)} ${Math.round(w.tmax)}°</div><div class="stat-label">${w.kind === 'forecast' ? 'verwachting' : 'vorig jaar'}${top}</div></div>`;
+  },
+
   _renderDayContent(day) {
     const route = day[this.routeType === 'long' ? 'longRoute' : 'shortRoute'] || day.longRoute;
     const slot = this._slotFor(this.currentDayIdx);
@@ -973,6 +1018,7 @@ const App = {
       <div class="stat-box"><div class="stat-value">${(route.hm||0).toLocaleString()}</div><div class="stat-label">hoogtemeters</div></div>
       <div class="stat-box"><div class="stat-value">${route.hmPerKm}</div><div class="stat-label">hm/km</div></div>
       ${route.duration ? `<div class="stat-box"><div class="stat-value">${route.duration}</div><div class="stat-label">duur</div></div>` : ''}
+      ${this._weatherBox(this._slotFor(this.currentDayIdx))}
       <a href="${route.strava}" target="_blank" class="strava-link">Bekijk op Strava ↗</a>` : '';
 
     // Description + timed segment + coffee/lunch + alternative + comments
@@ -1150,7 +1196,20 @@ const App = {
     });
 
     // For each known col, find the closest unmatched climb and assign it
-    knownCols.forEach(col => {
+    // Cols with a position (OpenStreetMap / auto) match the climb whose summit is
+    // nearest; cols with only a height fall back to height matching below.
+    const gpxNow = this.gpxCache[`${this.currentDayIdx}-${this.routeType}`];
+    knownCols.filter(col => col.lat != null && gpxNow).forEach(col => {
+      let bestIdx = -1, bestD = 0.8;
+      climbs.forEach((c, i) => {
+        if (result[i].colName !== null) return;
+        if (!gpxNow.points[c.endIdx]) return;
+        const d = AutoData._distToRange(gpxNow, AutoData.tailRange(gpxNow, c), col);
+        if (d < bestD) { bestD = d; bestIdx = i; }
+      });
+      if (bestIdx >= 0) { result[bestIdx].colName = col.name; result[bestIdx].colUrl = col.cyclingcolsUrl; }
+    });
+    knownCols.filter(col => !(col.lat != null && gpxNow)).forEach(col => {
       let bestIdx = -1, bestDiff = 200;
       for (let i = 0; i < climbs.length; i++) {
         // Skip if already matched or has localStorage override
@@ -1618,7 +1677,7 @@ const App = {
     const linkHtml = `
       <div class="popup-link-row">
         ${c.colUrl
-          ? `<a href="${c.colUrl}" target="_blank" class="cyclingcols-link">Bekijk op cyclingcols.com ↗</a>
+          ? `<a href="${c.colUrl}" target="_blank" class="cyclingcols-link">Bekijk op ${/wikipedia\.org/.test(c.colUrl) ? 'Wikipedia' : 'cyclingcols.com'} ↗</a>
              ${ed ? `<button class="popup-link-edit" onclick="App._toggleUrlEdit()" title="Link wijzigen">✏️</button>` : ''}`
           : (ed ? `<button class="popup-tool-btn" onclick="App._toggleUrlEdit()" title="Cyclingcols-link toevoegen">🔗 Link toevoegen</button>` : '')}
       </div>

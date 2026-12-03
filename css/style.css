@@ -1139,3 +1139,14 @@ html, body, .day-info-panel, .overview-left, .trip-card, .day-card, #nav {
   .pr-climb-prof svg { border: 1px solid #d1d5db; }
   .pr-climb-note { font-size: 10.5px; color: #374151; margin-top: 5px; }
 }
+
+/* ── 2027: sheet-driven trips ─────────────────────────────────────────── */
+.wx-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  background: var(--bg3); color: var(--text); font-size: .78rem; font-weight: 600; white-space: nowrap; vertical-align: 1px; }
+.wx-chip em { font-style: normal; font-weight: 400; color: var(--muted); }
+.wx-chip.forecast { box-shadow: inset 0 0 0 1px var(--orange); }
+.prov-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: .72rem; font-weight: 600;
+  background: var(--orange-dim); color: var(--orange); text-transform: none; letter-spacing: 0; }
+.source-line { flex-basis: 100%; font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.source-line a { color: var(--orange); }
+.wx-box .stat-label { white-space: nowrap; }

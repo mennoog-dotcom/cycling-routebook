@@ -1,7 +1,9 @@
 const GPXParser = {
-  fromBundle(triplets) {
+  // opts.adaptive: pick the smoothing window from the point spacing (used for
+  // sparse Strava route exports); otherwise the classic 15-point window.
+  fromBundle(triplets, opts = {}) {
     const raw = triplets.map(([lat, lng, ele]) => ({ lat, lng, ele }));
-    return this._process(raw);
+    return this._process(raw, opts.adaptive);
   },
 
   parse(text) {
@@ -17,14 +19,16 @@ const GPXParser = {
     return this._process(raw);
   },
 
-  _process(raw) {
+  _process(raw, adaptive) {
     let cumDist = 0;
     const points = raw.map((p, i) => {
       if (i > 0) cumDist += this._haversine(raw[i - 1], p);
       return { ...p, cumDist };
     });
     // Smooth elevation to reduce GPS noise (window ≈ 15 points ≈ 150–300m)
-    const smoothed = this._smooth(points, 15);
+    const spacing = points.length > 1 ? cumDist / (points.length - 1) : 20;
+    const w = adaptive ? Math.max(1, Math.min(15, Math.round(200 / spacing))) : 15;
+    const smoothed = this._smooth(points, w);
     let gain = 0, loss = 0;
     for (let i = 1; i < smoothed.length; i++) {
       const d = smoothed[i].ele - smoothed[i - 1].ele;
@@ -81,9 +85,16 @@ const GPXParser = {
     let start = null, lastGood = null;
 
     const finalize = (endIdx) => {
-      const len  = pts[endIdx].cumDist - pts[start].cumDist;
-      const gain = pts[endIdx].ele - pts[start].ele;
-      if (len >= MIN_LEN_M && gain >= MIN_GAIN_M)
+      // The last stretch to a summit is often under MIN_GRAD: carry on to the
+      // real top while the road keeps rising (within 1.5 km).
+      let top = endIdx;
+      for (let j = endIdx + 1; j < pts.length && pts[j].cumDist - pts[endIdx].cumDist <= 1500; j++) {
+        if (pts[j].ele > pts[top].ele) top = j;
+        else if (pts[top].ele - pts[j].ele > 15) break;
+      }
+      endIdx = top;
+      const len2 = pts[endIdx].cumDist - pts[start].cumDist, gain2 = pts[endIdx].ele - pts[start].ele;
+      if (len2 >= MIN_LEN_M && gain2 >= MIN_GAIN_M)
         climbs.push(this._buildClimb(pts, sg, start, endIdx));
       start = null; lastGood = null;
     };
