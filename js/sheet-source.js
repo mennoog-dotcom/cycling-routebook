@@ -232,7 +232,7 @@ const SheetSource = {
       destination: C.clean(kv.bestemming || kv.titel) || src.destination,
       basecamp: C.clean(kv.basis) || src.basecamp,
       center: src.center, defaultZoom: src.defaultZoom,
-      days, library: lib, riders, start, planned,
+      days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null,
       useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId
     };
 

@@ -321,6 +321,8 @@ const App = {
         : `Offline kopie van het sheet (${this._esc(this.trip.sourceMode.split(':')[1] || '')})`}${this.trip.planned ? '' : ' · dagen nog niet ingepland, voorlopige volgorde'}</div>` : ''}`;
 
     this.overviewRouteType = 'long';
+    const strip = document.getElementById('overview-strip');
+    if (strip) strip.innerHTML = RaceStyle.weekStrip(this, 'long');
 
     // Combined klimpunten box + climbers' ranking (collapsible)
     this._renderClassement();
@@ -374,7 +376,7 @@ const App = {
             <div class="day-card-emoji" style="${hasRide ? `border-left: 3px solid ${dotColor}; padding-left:6px` : ''}">${this._dayIcon(day)}</div>
             <div class="day-card-label">
               <span class="day-name">Dag ${slot.dayNum} · ${slot.label}${slot.date ? ' · ' + new Date(slot.date + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''} ${this._weatherChip(slot)}</span>
-              <span class="day-theme">${this._esc(day.theme)}${day.provisional ? ' <span class="prov-badge" title="Nog niet aan een dag gekoppeld in het sheet">voorlopig</span>' : ''}</span>
+              <span class="day-theme">${hasRide ? (() => { const t = RaceStyle.stageType(L || S, this.gpxCache[`${contentIdx}-${L ? 'long' : 'short'}`]); return `<span class="stage-type" title="${t.label}">${RaceStyle.pictogram(t, 18)}</span>`; })() : ''}${this._esc(day.theme)}${day.provisional ? ' <span class="prov-badge" title="Nog niet aan een dag gekoppeld in het sheet">voorlopig</span>' : ''}</span>
             </div>
           </div>
           ${hasRide ? `<div class="day-card-right">${this._starsHtml(stars)}<span class="day-card-arrow">›</span></div>` : ''}
@@ -1005,7 +1007,7 @@ const App = {
       <div>
         <div class="day-theme-label${this.isEditor ? ' editable-sub' : ''}"${subAttrs}>${this._esc(subheader)}</div>
         <h2 class="day-route-name${this.isEditor ? ' editable-route' : ''}"${nameAttrs}>${this._esc(routeName)}</h2>
-        <div class="day-dayname">${slot.label} · Dag ${slot.dayNum}${toughHtml ? ' · ' + toughHtml : ''}</div>
+        <div class="day-dayname">${slot.label} · Dag ${slot.dayNum}${route ? (() => { const t = RaceStyle.stageType(route, this.gpxCache[`${this.currentDayIdx}-${this.routeType}`]); return ` · <span class="stage-type">${RaceStyle.pictogram(t, 18)} ${t.label}</span>`; })() : ''}${toughHtml ? ' · ' + toughHtml : ''}</div>
       </div>`;
     if (this.isEditor) {
       this._bindToughEdit();
@@ -1580,6 +1582,11 @@ const App = {
   _renderClimbs(namedClimbs) {
     const el = document.getElementById('day-climbs');
     const gpx = this.gpxCache[`${this.currentDayIdx}-${this.routeType}`];
+    const tt = document.getElementById('day-timetable');
+    if (tt) {
+      const d = this.trip.days[this.currentDayIdx];
+      tt.innerHTML = RaceStyle.timetable(this, d && (d[this.routeType === 'long' ? 'longRoute' : 'shortRoute'] || d.longRoute), gpx, namedClimbs);
+    }
     if (!gpx) { el.innerHTML = ''; return; }
 
     const hasOverride = !!this._loadClimbDefs();
