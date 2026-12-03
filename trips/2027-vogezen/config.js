@@ -18,5 +18,6 @@ window.ROUTEBOOK_SOURCES.push({
   center: [6.92, 47.92],
   defaultZoom: 10,
   backendUrl: 'https://kom-sync.mennoog.workers.dev',
+  site: '2027/',            // the immersive page; ../index.html?trip=2027&classic=1 = old view
   snapshot: () => window.SHEET_SNAPSHOT_2027
 });
