@@ -149,9 +149,10 @@ const AutoData = {
           cols.push({ name: best.name, osmName: best.name, summitEle: via === 'below' ? Math.round(topEle) : (best.ele || Math.round(topEle)), lat: at.lat, lng: at.lng, peakLat: best.lat, peakLng: best.lng, cyclingcolsUrl: best.wiki, wikidata: best.wikidata, kind: best.kind, via, osm: true });
           return;
         }
-        // no col: name it after the locality at the top, else the nearest village
-        const pl = pick(places.filter(nd => /locality|isolated_dwelling|hamlet/.test(nd.place)), nd => { const d = dTop(nd); return d <= 0.6 ? d : null; }, (nd, d) => d)
-          || pick(places, nd => { const d = dTop(nd); return d <= 2.5 ? d : null; }, (nd, d) => d + (/village|town/.test(nd.place) ? 0 : 0.4));
+        // no col: name it after a hamlet at the top, else the nearest village,
+        // else a named spot (lieu-dit); boundary stones are skipped
+        const near = (re, km) => pick(places.filter(nd => re.test(nd.place) && !/^borne\b/i.test(nd.name)), nd => { const d = dTop(nd); return d <= km ? d : null; }, (nd, d) => d);
+        const pl = near(/hamlet|isolated_dwelling/, 0.8) || near(/village|town/, 2.5) || near(/locality/, 0.6) || near(/village|town/, 5);
         if (pl) cols.push({ name: this.cote(pl.name), osmName: pl.name, summitEle: Math.round(topEle), lat: top.lat, lng: top.lng, cyclingcolsUrl: null, kind: 'cote', via: 'place', osm: true });
       });
       // Named passes the road goes straight over, even if no big climb ends there
