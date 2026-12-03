@@ -2168,7 +2168,7 @@ const App = {
     // Pull live standings from the backend if configured (once per open).
     if (this.competition?.backendUrl && !this._standingsFetched) {
       this._standingsFetched = true;
-      fetch(`${this.competition.backendUrl}/standings`)
+      fetch(`${this.competition.backendUrl}/standings${this.competition.fromSheet ? `?year=${this.trip.year}` : ''}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           // Only switch to live data once there are real results; until then

@@ -50,9 +50,23 @@ activity efforts.
 - The cron (every 30 min) refreshes standings; or hit `<worker-url>/sync?key=...`.
 - The site fetches `<worker-url>/standings` and renders the Klassement live.
 
+## From 2027: driven by the planning sheet
+- `SHEET_ID` in `wrangler.toml` points at the planning sheet. Riders
+  (`name | strava athlete URL`) and the **Daily segments** rows (`day | date |
+  long segment | short segment`) are read from its *Renners* or *Sheet9* tab
+  (cached 1 hour). `src/config.js` is only the fallback while those rows are
+  still empty.
+- Standings are stored per year (`/standings?year=2027`); the old
+  `/standings` keeps serving the 2026 page. Syncing only runs during the trip
+  week (plus 4 days) once the sheet drives it.
+- `GET /route/<strava route id>` returns the route as `{pts:[[lat,lng,ele],...]}`
+  using a connected rider's token (the owner `OWNER_ATHLETE` first), cached for
+  7 days. The site uses it to draw any route that is in the sheet without a GPX
+  export. The route must be visible to that rider (own route or public).
+- After pulling this change, run `wrangler deploy` once from `worker/`.
+
 ## Notes
-- Only athlete ids listed in `src/config.js` are counted. Keep it in sync with
-  `competition.js`.
+- Only athletes listed in the sheet (or `src/config.js` as fallback) are counted.
 - Efforts are matched to a stage by the **activity date**, so a segment reused on
   two days (e.g. the huisklim) is attributed correctly.
 - Secrets live only in the Worker env — never in this repo.

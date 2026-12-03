@@ -241,7 +241,7 @@ const SheetSource = {
     if (stages.length && riders.length) competition = {
       tripStart: days[0].date, tripEnd: days[days.length - 1].date,
       pointsScale: [10, 8, 6, 5, 4, 3, 2, 1], backendUrl: src.backendUrl,
-      stages, riders, standings: { sample: false, updatedAt: null, stageResults: {} }
+      stages, riders, fromSheet: true, standings: { sample: false, updatedAt: null, stageResults: {} }
     };
     return { trip, competition };
   }
