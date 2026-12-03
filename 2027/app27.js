@@ -253,14 +253,19 @@
     const a = gpx.points[c.startIdx], b = gpx.points[c.endIdx];
     const mid = pointAt(gpx, (a.cumDist + b.cumDist) / 2 + (b.cumDist - a.cumDist) * 0.1);
     const len = c.lengthKm;
-    S.map.flyTo({ center: [mid.lng, mid.lat], zoom: clamp(14.6 - Math.log2(Math.max(1, len)) * 0.75, 11.6, 14), pitch: 66, bearing: bearing(a, b) - 10, padding: pad(isMobile() ? 100 : 180), duration: reduceMotion ? 0 : 2600, essential: true, curve: 1.3 });
+    S.map.flyTo({ center: [mid.lng, mid.lat], zoom: clamp(14.6 - Math.log2(Math.max(1, len)) * 0.75, 11.6, 14), pitch: 66, bearing: northish(bearing(a, b) - 10), padding: pad(isMobile() ? 100 : 180), duration: reduceMotion ? 0 : 2600, essential: true, curve: 1.3 });
   }
+  // keep north roughly up: any camera angle is limited to ±35° from north
+  const northish = b => clamp(((b + 540) % 360) - 180, -35, 35);
   function startOrbit() {
     if (reduceMotion || S.orbit || S.view !== 'week' || !S.map) return;
-    let last = null;
+    // sway slowly between two angles around north instead of turning all the way round
+    const mid = -8, amp = 22, period = 48000;
+    const b0 = ((S.map.getBearing() + 540) % 360) - 180;
+    let phase = Math.asin(clamp((b0 - mid) / amp, -1, 1)), last = null;
     const step = ts => {
       if (!S.orbit) return;
-      if (last != null) S.map.setBearing(S.map.getBearing() + (ts - last) * 0.0016);
+      if (last != null) { phase += (ts - last) / period * 2 * Math.PI; S.map.setBearing(mid + amp * Math.sin(phase)); }
       last = ts; S.orbit = requestAnimationFrame(step);
     };
     S.orbit = requestAnimationFrame(step);
@@ -868,7 +873,7 @@
       if (S.fly) { dragging = true; svg.setPointerCapture(e.pointerId); S.fly.d = d; return; }
       const gpx = gpxOf(S.day), p = pointAt(gpx, d), q = pointAt(gpx, d + 600);
       stopOrbit();
-      S.map.flyTo({ center: [p.lng, p.lat], zoom: 13.6, pitch: 64, bearing: bearing(p, q), padding: pad(180), duration: reduceMotion ? 0 : 1600 });
+      S.map.flyTo({ center: [p.lng, p.lat], zoom: 13.6, pitch: 64, bearing: northish(bearing(p, q)), padding: pad(180), duration: reduceMotion ? 0 : 1600 });
     });
     svg.addEventListener('pointerup', () => { dragging = false; });
   }
