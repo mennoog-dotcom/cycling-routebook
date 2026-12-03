@@ -192,6 +192,9 @@
     m.addLayer({ id: 'routes-glow', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 12, 'line-blur': 8, 'line-opacity': 0.35 } });
     m.addLayer({ id: 'routes-casing', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme() === 'dark' ? '#000' : '#fff', 'line-width': 5.5, 'line-opacity': 0.55 } });
     m.addLayer({ id: 'routes-line', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3.2 } });
+    // the other variant of the day (long vs short), dashed under the stage line
+    m.addSource('alt', { type: 'geojson', data: emptyFC() });
+    m.addLayer({ id: 'alt-line', type: 'line', source: 'alt', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': theme() === 'dark' ? '#ffffff' : '#141209', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2, 14, 4], 'line-opacity': 0.55, 'line-dasharray': [1.5, 1.5] } });
     m.addSource('stage', { type: 'geojson', lineMetrics: true, data: emptyFC() });
     m.addLayer({ id: 'stage-casing', type: 'line', source: 'stage', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme() === 'dark' ? '#05070a' : '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5, 14, 11] } });
     m.addLayer({ id: 'stage-line', type: 'line', source: 'stage', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 14, 7], 'line-color': '#ffd400' } });
@@ -356,6 +359,7 @@
     S.hi = undefined; spotlight(null);
     if (week) {
       setSrc('stage', emptyFC());
+      setSrc('alt', emptyFC());
       ['routes-line', 'routes-glow', 'routes-casing'].forEach(id => m.setLayoutProperty(id, 'visibility', 'visible'));
       weekMarkers();
       $('#dock').hidden = true;
@@ -367,6 +371,8 @@
       m.setPaintProperty('routes-glow', 'line-opacity', 0);
       m.setPaintProperty('routes-casing', 'line-opacity', 0);
       setSrc('stage', stageFC(S.day));
+      const dd = days()[S.day], altG = dd.longRoute && dd.shortRoute ? S.gpx[`${S.day}-${S.rt === 'short' ? 'long' : 'short'}`] : null;
+      setSrc('alt', altG ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: altG.points.map(p => [p.lng, p.lat]) } }] } : emptyFC());
       if (gpx) m.setPaintProperty('stage-line', 'line-gradient', gradientExpr(gpx));
       stageMarkers(S.day);
       renderDock();
@@ -443,7 +449,8 @@
         <div>
           <div class="sc-meta"><span>${esc(d.date ? fmtDate(d.date) : d.label)}</span>${RaceStyle.pictogram(type, 18)}<span>${esc(type.label)}</span>${meter(diff[i], colorOf(i))}${wxChip(d)}${d.provisional ? '<span class="tag">voorlopig</span>' : ''}</div>
           <h3 class="sc-title">${esc(d.funName || r.name)}</h3>
-          <div class="sc-route">${esc(r.name)}${d.shortRoute && d.longRoute ? ` · kort: ${nl(d.shortRoute.km)} km` : ''}</div>
+          <div class="sc-route">${esc(r.name)}${d.longRoute ? '' : ' <span class="tag">alleen kort</span>'}</div>
+          ${d.shortRoute && d.longRoute ? `<div class="sc-alt"><span class="tag">kort</span>${esc(d.shortRoute.name)}${d.shortRoute.km ? ` · ${nl(d.shortRoute.km)} km` : ''}${d.shortRoute.hm ? ` · ${nl(d.shortRoute.hm)} hm` : ''}</div>` : ''}
           ${miniProfile(gpxOf(i, 'long'), colorOf(i))}
           <div class="sc-stats"><span><b>${nl(r.km)}</b>km</span><span><b>${nl(r.hm)}</b>hm</span><span><b>${cl.length}</b>${cl.length === 1 ? 'col' : 'cols'}</span><span><b>${fmtDur(gpxOf(i, 'long') ? hoursOf(gpxOf(i, 'long')).at(-1) : (r.km || 0) / 22)}</b>rijden</span></div>
           ${named.length ? `<div class="sc-cols">${named.slice(0, 4).map(c => `<span class="chip">${catBadge(c.cat)}${esc(c.name)}</span>`).join('')}</div>` : ''}
@@ -505,7 +512,7 @@
         ${both ? `<span class="seg"><a href="#/etappe/${n}" class="${S.rt === 'long' ? 'on' : ''}">Lang ${nl(d.longRoute.km)}</a><a href="#/etappe/${n}/kort" class="${S.rt === 'short' ? 'on' : ''}">Kort ${nl(d.shortRoute.km)}</a></span>` : ''}
       </div>
       <div class="cond" id="cond">${conditionsHtml(i)}</div>
-      ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ''}
+      ${(S.rt === 'short' && d.longRoute && d.descriptionShort) || d.description ? `<p class="desc">${esc((S.rt === 'short' && d.longRoute && d.descriptionShort) || d.description)}</p>` : ''}
       ${cl.length ? '<div class="scroll-hint"><i></i>Scroll en volg de etappe col voor col</div>' : ''}
     </section>`;
     // chapters: climbs and stops in route order
@@ -691,7 +698,7 @@
     } catch (e) { return null; }
   }
   async function loadWiki(col) {
-    if (!col || !col.name || S.wiki[col.name] !== undefined) return;
+    if (!col || !col.name || col.kind === 'cote' || S.wiki[col.name] !== undefined) return;
     S.wiki[col.name] = null;
     const ck = 'rb27-wiki-' + col.name, cached = store.get(ck);
     if (cached && Date.now() - cached.at < 30 * 864e5) { S.wiki[col.name] = cached.v; patchWiki(col.name); return; }
@@ -707,7 +714,7 @@
     for (const [lang, title, trusted] of tries) {
       try {
         const j = await wikiSummary(lang, title); if (!j) continue;
-        const near = j.coordinates ? haversine(col.lat, col.lng, j.coordinates.lat, j.coordinates.lon) < 6 : trusted;
+        const near = j.coordinates ? haversine(col.peakLat ?? col.lat, col.peakLng ?? col.lng, j.coordinates.lat, j.coordinates.lon) < 6 : trusted;
         if (!near) continue;
         let img = null;
         if (j.thumbnail && j.thumbnail.source) {
