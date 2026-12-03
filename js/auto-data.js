@@ -100,6 +100,7 @@ const AutoData = {
 
   // ── col names from OpenStreetMap ────────────────────────────────────────
   async nameCols(trip, cache, onUpdate) {
+    this._home = trip.base ? { lat: trip.base.lat, lng: trip.base.lng, street: this.street(trip.address) } : null;
     const routes = this._routes(trip).filter(x => cache[x.key]);
     if (!routes.length) return;
     let s = 90, w = 180, n = -90, e = -180;
@@ -175,6 +176,12 @@ const AutoData = {
           cols.push({ name: best.name, osmName: best.name, summitEle: via === 'below' ? Math.round(topEle) : (best.ele || Math.round(topEle)), lat: at.lat, lng: at.lng, peakLat: best.lat, peakLng: best.lng, cyclingcolsUrl: best.wiki, wikidata: best.wikidata, kind: best.kind, via, osm: true });
           return;
         }
+        // the climb up to the house: named after its street ("Chemin du Frenat" → "Côte du Frenat")
+        const home = this._home;
+        if (home && home.street && dTop(home) < 0.8) {
+          const nm = this.cote(home.street);
+          if (!cols.some(x => x.name === nm)) { cols.push({ name: nm, osmName: 'home:' + home.street, summitEle: Math.round(topEle), lat: top.lat, lng: top.lng, cyclingcolsUrl: null, kind: 'cote', via: 'home', osm: true }); return; }
+        }
         // no col: name it after a hamlet at the top, else the nearest village,
         // else a named spot (lieu-dit); boundary stones are skipped
         const near = (re, km) => pick(places.filter(nd => re.test(nd.place) && !/^borne\b/i.test(nd.name)), nd => { const d = dTop(nd); return d <= km ? d : null; }, (nd, d) => d);
@@ -205,6 +212,16 @@ const AutoData = {
       wikidata: t.wikidata || null,
       wiki: t.wikipedia ? 'https://' + t.wikipedia.split(':')[0] + '.wikipedia.org/wiki/' + encodeURIComponent(t.wikipedia.split(':').slice(1).join(':')) : null
     };
+  },
+  // "6 Bis Chem. du Frenat, 88160 …" → "Le Frenat"; null when there is no street name
+  street(addr) {
+    const first = String(addr || '').split(',')[0].replace(/^\s*\d+\s*(bis|ter|[a-z])?\s+/i, '').trim();
+    const m = first.match(/^(?:chem\.?|chemin|rue|route|rte\.?|impasse|imp\.?|allée|all\.?|avenue|av\.?|place|pl\.?|lieu-dit|ld)\s+(.+)$/i);
+    if (!m) return null;
+    let rest = m[1].trim();
+    const art = rest.match(/^(du|de la|des|de l['’]|de|d['’])\s*(.+)$/i);
+    if (art) rest = ({ 'du': 'Le ', 'de la': 'La ', 'des': 'Les ' }[art[1].toLowerCase()] || '') + art[2];
+    return rest;
   },
   // Tour-style name for a climb without a col: "Côte de Ternuay", "Côte du Thillot"
   cote(name) {
@@ -266,8 +283,9 @@ const AutoData = {
       const isHard = hardest && hardest.i === i && riding.length > 2;
       set('theme', isHard ? 'Koninginnenetappe' : (L.hmPerKm || 0) >= 24 ? 'Klimdag' : 'Bergdag');
       set('emoji', isHard ? '👑' : (L.hmPerKm || 0) >= 24 ? '⛰️' : '🚴');
-      const major = (L.cols || []).filter(c => !c.minor).map(c => c.name);
-      set('funName', (major.length ? major : named).slice(0, 2).join(' & ') || L.name);
+      // the stage is named after its real cols; a day of only côtes keeps the route's name
+      const real = (L.cols || []).filter(c => !c.minor && c.kind !== 'cote').map(c => c.name);
+      set('funName', real.slice(0, 2).join(' & ') || L.name);
       const bits = this._story(L, gpx);
       if (d.provisional) bits.push('Nog niet aan een dag gekoppeld in het sheet.');
       set('description', bits.join(' '));
