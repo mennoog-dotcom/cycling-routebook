@@ -418,7 +418,7 @@
     const first = days()[0], last = days()[days().length - 1];
     let dates = 'Zomer 2027', count = '';
     if (first && first.date) {
-      const a = dateObj(first.date), b = dateObj(last.date);
+      const a = dateObj(first.date), b = dateObj(t.end || last.date);
       dates = `${a.getDate()}${a.getMonth() !== b.getMonth() ? ' ' + MONTHS[a.getMonth()] : ''} – ${b.getDate()} ${MONTHS[b.getMonth()]} ${b.getFullYear()}`;
       const dd = Math.ceil((a - new Date()) / 864e5);
       if (dd > 0) count = `<div class="countdown"><b>${nl(dd)}</b><span>dagen tot we vertrekken${t.startEstimated ? ', als het weer de derde week van juli wordt' : ''}</span></div>`;
