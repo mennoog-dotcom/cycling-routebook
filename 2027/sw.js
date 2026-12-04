@@ -1,13 +1,13 @@
 /* Service worker for the 2027 route book: makes it an installable app that
  * also works without signal in the mountains.
- *  - the page, its scripts and the bundled trip data: served from cache at
- *    once, refreshed in the background (stale-while-revalidate)
+ *  - the page, its scripts, icons and the bundled trip data: network first
+ *    (so a new version shows at once), the cached copy without signal
  *  - the planning sheet, weather, KOM standings: network first, the last
  *    copy when offline
  *  - map tiles, terrain, fonts, libraries, photos: cache first, so a map you
  *    have seen (or saved with "Bewaar offline") keeps working
  * Bump VERSION to drop old caches after a big change. */
-const VERSION = 'rb27-v2';
+const VERSION = 'rb27-v3';
 const APP = VERSION + '-app', DATA = VERSION + '-data', TILES = 'rb27-tiles', LIB = 'rb27-lib';
 const SHELL = ['./', './index.html', './app27.js', './app27.css', './manifest.webmanifest', './icons/icon-192.png',
   '../js/gpx-parser.js', '../js/race-style.js', '../js/sheet-source.js', '../js/auto-data.js',
@@ -15,7 +15,8 @@ const SHELL = ['./', './index.html', './app27.js', './app27.css', './manifest.we
 const MAX_TILES = 9000;
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache (GitHub Pages keeps files 10 min), so an update really gets the new files
+  e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
@@ -32,18 +33,12 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = req.url;
-  if (u.startsWith(self.location.origin)) e.respondWith(staleWhileRevalidate(req, APP));
+  if (u.startsWith(self.location.origin)) e.respondWith(networkFirst(req, APP, 4000, true));
   else if (isTile(u)) e.respondWith(cacheFirst(req, TILES, true));
   else if (isLib(u)) e.respondWith(cacheFirst(req, LIB));
   else if (isData(u)) e.respondWith(networkFirst(req, DATA, 8000));
 });
 
-async function staleWhileRevalidate(req, name) {
-  const cache = await caches.open(name);
-  const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
-  const net = fetch(req).then(res => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
-  return hit || (await net) || (req.mode === 'navigate' && await cache.match('./index.html')) || Response.error();
-}
 async function cacheFirst(req, name, trim) {
   const cache = await caches.open(name);
   const hit = await cache.match(req);
@@ -54,14 +49,15 @@ async function cacheFirst(req, name, trim) {
     return res;
   } catch (err) { return Response.error(); }
 }
-async function networkFirst(req, name, ms) {
+async function networkFirst(req, name, ms, own) {
   const cache = await caches.open(name);
   try {
-    const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+    // own files skip the browser's HTTP cache, so a new version is picked up straight away
+    const res = await Promise.race([fetch(req, own ? { cache: 'no-cache' } : undefined), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch (err) {
-    return (await cache.match(req)) || Response.error();
+    return (await cache.match(req, { ignoreSearch: own && req.mode === 'navigate' })) || (own && req.mode === 'navigate' && await cache.match('./index.html')) || Response.error();
   }
 }
 async function trimCache(cache) {

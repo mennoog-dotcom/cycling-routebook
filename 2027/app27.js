@@ -1089,7 +1089,17 @@
     reg.active.postMessage({ type: 'prefetch', urls: list }, [ch.port2]);
   }
   function initApp() {
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        reg.update().catch(() => {});
+        // look for a new version whenever the app comes back to the foreground
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      }).catch(() => {});
+      // a new version took over: reload once so the new page, icons and data show at once
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded && !S.fly) { reloaded = true; location.reload(); } });
+    }
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'week') render(false); });
     addEventListener('appinstalled', () => { S.installEvt = null; if (S.view === 'week') render(false); });
     const net = () => document.body.classList.toggle('is-offline', !navigator.onLine);
