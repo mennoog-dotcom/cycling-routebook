@@ -1028,7 +1028,7 @@
     const saved = store.get('rb27-offline-at');
     const canInstall = !standalone() && (S.installEvt || isIOS());
     return `<section class="app-card" id="app-card">
-      <div class="ac-head"><img src="icons/icon-192.png" alt="" width="52" height="52"><div><b>${standalone() ? 'Mee de bergen in' : 'Neem het routeboek mee'}</b>
+      <div class="ac-head"><img src="icons/gb-icon-192.png" alt="" width="52" height="52"><div><b>${standalone() ? 'Mee de bergen in' : 'Neem het routeboek mee'}</b>
         <span>${standalone() ? 'Je gebruikt de app. Bewaar de kaarten van alle etappes, dan werkt alles ook zonder bereik.' : 'Zet het als app op je telefoon en bewaar de kaarten, dan werkt het ook zonder bereik op de col.'}</span></div></div>
       <div class="ac-actions">
         ${canInstall ? `<button class="btn primary" id="btn-install">${isIOS() ? 'Zet op beginscherm' : 'Installeer app'}</button>` : ''}
