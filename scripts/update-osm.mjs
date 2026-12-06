@@ -118,16 +118,25 @@ async function refresh(dir) {
   pts.forEach(([la, ln]) => { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, ln); e = Math.max(e, ln); });
   const box = [s - .03, w - .03, n + .03, e + .03].map(v => v.toFixed(3)).join(',');
   const q = `[out:json][timeout:90];(node["mountain_pass"="yes"]["name"](${box});node["natural"="saddle"]["name"](${box});node["natural"="peak"]["name"](${box});node["tourism"="viewpoint"]["name"]["ele"](${box});node["place"~"^(village|town|hamlet|locality|isolated_dwelling)$"]["name"](${box}););out body;`;
+  // The public Overpass servers are often busy (502/504, or a 200 with an
+  // HTML/XML error page). Try every mirror a few times; if none answers, keep
+  // the osm.js from the last good run instead of failing the whole workflow.
   let els = null;
-  for (const ep of OVERPASS) {
-    try {
-      const r = await get(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, 120000);
-      const txt = await r.text();
-      if (r.ok && txt.trim().startsWith('{')) { els = JSON.parse(txt).elements || []; break; }
-      console.warn(ep, r.status);
-    } catch (err) { console.warn(ep, err.message); }
+  for (let round = 0; round < 3 && !els; round++) {
+    if (round) await new Promise(r => setTimeout(r, 30000 * round));
+    for (const ep of OVERPASS) {
+      try {
+        const r = await get(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, 120000);
+        const txt = await r.text();
+        if (r.ok && txt.trim().startsWith('{')) { els = JSON.parse(txt).elements || []; break; }
+        console.warn(ep, r.status, r.ok ? 'not JSON: ' + txt.replace(/\s+/g, ' ').slice(0, 120) : '');
+      } catch (err) { console.warn(ep, err.message); }
+    }
   }
-  if (!els) throw new Error('Overpass unreachable');
+  if (!els) {
+    console.log(`::warning::${dir}: Overpass unreachable, kept the existing osm.js`);
+    return;
+  }
   // villages only near a route; a coarse grid keeps the distance check fast
   const grid = new Map(), cell = (la, ln) => Math.floor(la * 20) + ':' + Math.floor(ln * 14);
   pts.forEach(p => { const k = cell(p[0], p[1]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); });
