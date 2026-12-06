@@ -7,7 +7,7 @@
  *  - map tiles, terrain, fonts, libraries, photos: cache first, so a map you
  *    have seen (or saved with "Bewaar offline") keeps working
  * Bump VERSION to drop old caches after a big change. */
-const VERSION = 'rb27-v4';
+const VERSION = 'rb27-v5';
 const APP = VERSION + '-app', DATA = VERSION + '-data', TILES = 'rb27-tiles', LIB = 'rb27-lib';
 const SHELL = ['./', './index.html', './app27.js', './app27.css', './manifest.webmanifest', './icons/gb-icon-192.png',
   '../js/gpx-parser.js', '../js/race-style.js', '../js/sheet-source.js', '../js/auto-data.js',
