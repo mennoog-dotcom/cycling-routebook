@@ -245,7 +245,7 @@ const SheetSource = {
       address: address || null,
       center: src.center, defaultZoom: src.defaultZoom,
       days, library: lib, riders, start, planned, startTime: C.clean(kv.starttijd || kv.vertrek || kv.vertrektijd) || null, startEstimated, end: C.date(kv.eind || kv.einddatum || kv.terug) || C.date(src.end) || null,
-      useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId, site: src.site || null
+      useRouteTracks: true, backendUrl: src.backendUrl, sheetId: src.sheetId
     };
 
     let competition = null;

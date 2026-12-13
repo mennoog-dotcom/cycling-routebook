@@ -12,14 +12,16 @@ const App = {
     this._applyTheme();
     document.getElementById('btn-theme')?.addEventListener('click', () => this._toggleTheme());
     document.getElementById('btn-competition')?.addEventListener('click', () => { if (this.trip) this._renderCompetition(); });
-    this._renderHome();
-    this._bindHomeEvents();
-    // Trips driven by a Google Sheet (see js/sheet-source.js) arrive async.
+    // Choosing a trip happens on the landing page (../); this page needs ?trip=<year>
+    const want = +new URLSearchParams(location.search).get('trip');
+    if (!want) { this._goHome(); return; }
+    if (window[`TRIP_${want}`]) this.loadTrip(want);
+    // Trips driven by a Google Sheet (see shared/js/sheet-source.js) arrive async.
     if (typeof SheetSource !== 'undefined') SheetSource.loadAll().then(() => {
-      const want = +new URLSearchParams(location.search).get('trip');
-      if (want && window[`TRIP_${want}`] && !this.trip) this.loadTrip(want);
-      else if (!this.trip) this._renderHome();
+      if (this.trip) return;
+      if (window[`TRIP_${want}`]) this.loadTrip(want); else this._goHome();
     });
+    else if (!this.trip) this._goHome();
   },
 
   // Called by AutoData when tracks, col names or weather arrive.
@@ -74,44 +76,14 @@ const App = {
 
   // ─── HOME ────────────────────────────────────────────────────────────────
 
-  _renderHome() {
-    this._showScreen('home');
-    document.getElementById('nav').classList.add('hidden');
-    const list = document.getElementById('trip-list');
-    const trips = Object.keys(window).filter(k => k.startsWith('TRIP_') && window[k] && Array.isArray(window[k].days)).map(k => window[k]).sort((a, b) => b.year - a.year);
-    list.innerHTML = trips.map(t => {
-      const riding = t.days.filter(d => d.longRoute || d.shortRoute).length;
-      const totalKm  = t.days.reduce((s, d) => s + (d.longRoute?.km  || 0), 0);
-      const totalHm  = t.days.reduce((s, d) => s + (d.longRoute?.hm  || 0), 0);
-      return `<div class="trip-card" onclick="App.loadTrip(${t.year})">
-        <div class="trip-card-year">${t.year}</div>
-        <div class="trip-card-dest">${t.destination}</div>
-        <div class="trip-card-meta">
-          <span>${riding} ritdagen</span><span>${Math.round(totalKm)} km</span><span>${totalHm.toLocaleString()} hm</span>
-        </div></div>`;
-    }).join('') || '<p class="no-trips">Geen trips gevonden.</p>';
-  },
-
-  _bindHomeEvents() {
-    document.getElementById('btn-load-trip').addEventListener('click', () => document.getElementById('file-trip').click());
-    document.getElementById('file-trip').addEventListener('change', e => {
-      const f = e.target.files[0]; if (!f) return;
-      const r = new FileReader();
-      r.onload = ev => {
-        try { const d = JSON.parse(ev.target.result); window[`TRIP_${d.year}`] = d; this.loadTrip(d.year); }
-        catch { alert('Ongeldig trip JSON bestand.'); }
-      };
-      r.readAsText(f);
-    });
-  },
+  // The trip list lives on the landing page one level up
+  _goHome() { location.href = '../'; },
 
   // ─── OVERVIEW ────────────────────────────────────────────────────────────
 
   loadTrip(year) {
     const t = window[`TRIP_${year}`];
     if (!t) return;
-    // Sheet-driven trips have their own immersive page; ?classic=1 keeps this view
-    if (t.site && !/[?&]classic=1/.test(location.search)) { location.href = t.site; return; }
     this.trip = t;
     this.competition = window[`COMPETITION_${year}`] || null;
     document.getElementById('btn-competition').style.display = this.competition ? '' : 'none';
@@ -288,7 +260,7 @@ const App = {
 
   _renderOverview() {
     this._showScreen('overview');
-    this._setupNav('Fietsweek ' + this.trip.year, () => this._renderHome());
+    this._setupNav('Fietsweek ' + this.trip.year, () => this._goHome());
 
     const riding  = this.trip.days.filter(d => d.longRoute || d.shortRoute);
     const totalKm = riding.reduce((s, d) => s + (d.longRoute?.km || 0), 0);
@@ -2305,7 +2277,7 @@ const App = {
     document.getElementById('nav').classList.remove('hidden');
     document.getElementById('nav-title').textContent = title;
     document.getElementById('btn-back').onclick = backFn;
-    document.getElementById('btn-home').onclick = () => this._renderHome();
+    document.getElementById('btn-home').onclick = () => this._goHome();
   }
 };
 

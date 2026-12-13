@@ -9,8 +9,8 @@ Open the app in your browser and follow these steps to verify all fixes:
 ## Test 1: Duplicate Climbs Fix (Issue 5)
 **Expected**: Col de Tamié appears only once, not three times
 
-1. Open the app (index.html)
-2. Click on the "2025" trip card
+1. Open the app (classic/index.html)
+2. Click on the "2026" trip card
 3. Click on "Woensdag" (Day 5)
 4. Scroll down to the climb pills section
 5. **Verify**: You see exactly these climbs listed once each:
@@ -70,7 +70,7 @@ Open the app in your browser and follow these steps to verify all fixes:
 **To change KOM back**:
 - Open browser Developer Tools (F12)
 - Go to Application → Local Storage
-- Find the key: `kom-2025-5-long` (or appropriate day)
+- Find the key: `kom-2026-5-long` (or appropriate day)
 - Delete it
 - Refresh the page
 
@@ -84,19 +84,19 @@ Open the app in your browser and follow these steps to verify all fixes:
 **Expected**: Can click and edit the trip title
 
 1. Go back to the Overview page
-2. Look at the title at the top: "Fietsweek 2025 — Haute-Savoie, France"
+2. Look at the title at the top: "Fietsweek 2026 — Annecy, France"
 3. Click on the title
 4. **Verify**: 
    - The title text becomes editable (you can type)
    - There's a subtle orange highlight around it
-5. Try typing: "My Amazing Bike Trip 2025"
+5. Try typing: "My Amazing Bike Trip 2026"
 6. Press Enter or click elsewhere
 7. **Verify**: 
    - The new title is saved
    - Refresh the page - the new title persists!
 
 **To reset**: 
-- Delete localStorage key: `trip-title-2025`
+- Delete localStorage key: `trip-title-2026`
 - Refresh page
 
 **If fails**:
