@@ -1,8 +1,8 @@
 // Keeps a trip's bundled data in step with its Google Sheet, so the site needs
 // no live third-party server to show names and tracks:
-//  - trips/<trip>/routes.js: the track of every Strava route in the sheet
+//  - src/shared/trips/<trip>/routes.js: the track of every Strava route in the sheet
 //    (new routes are fetched from the KOM worker and stored)
-//  - trips/<trip>/osm.js: passes, summits, viewpoints and villages along the
+//  - src/shared/trips/<trip>/osm.js: passes, summits, viewpoints and villages along the
 //    routes from OpenStreetMap (Overpass), plus the house address from the
 //    sheet geocoded with Nominatim (ROUTEBOOK_GEO)
 // Run by .github/workflows/osm.yml.
@@ -162,7 +162,7 @@ window.ROUTEBOOK_GEO = Object.assign(window.ROUTEBOOK_GEO || {}, ${JSON.stringif
   console.log(dir, ': wrote', nodes.length, 'nodes (' + nodes.filter(o => o.kind === 'place').length + ' places)');
 }
 
-for (const d of fs.readdirSync('trips')) {
-  const dir = `trips/${d}`;
+for (const d of fs.readdirSync('src/shared/trips')) {
+  const dir = `src/shared/trips/${d}`;
   if (fs.existsSync(`${dir}/osm.js`)) await refresh(dir);   // only trips whose page loads osm.js
 }

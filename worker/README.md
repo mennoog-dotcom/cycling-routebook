@@ -42,7 +42,7 @@ activity efforts.
 
 7. **Redeploy**: `wrangler deploy`
 
-8. **Point the site at it** — in `trips/2025-annecy/competition.js` set
+8. **Point the site at it** — in `src/classic/trips/2026-annecy/competition.js` set
    `backendUrl: "https://kom-sync.<subdomain>.workers.dev"` and commit.
 
 ## Use

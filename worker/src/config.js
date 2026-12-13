@@ -1,4 +1,4 @@
-// Mirrors trips/2025-annecy/competition.js (keep in sync). Non-secret.
+// Mirrors src/classic/trips/2026-annecy/competition.js (keep in sync). Non-secret.
 // A Strava segment id can repeat across days (e.g. the huisklim), so efforts
 // are matched to a stage by the activity's DATE, not the segment id alone.
 export const CONFIG = {
