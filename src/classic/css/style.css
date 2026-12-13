@@ -56,46 +56,6 @@ h3 { font-size: 1rem; font-weight: 600; color: var(--muted); text-transform: upp
 .screen.active { display: block; }
 
 /* ── HOME ───────────────────────────────────────────────── */
-#screen-home {
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  padding: 40px 20px;
-}
-#screen-home.active { display: flex; }
-
-.home-hero { text-align: center; margin-bottom: 48px; }
-.home-hero-icon { font-size: 4rem; margin-bottom: 12px; }
-.home-hero h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -.02em; }
-.home-hero p { color: var(--muted); margin-top: 8px; font-size: 1rem; }
-
-.trip-list {
-  display: flex; flex-wrap: wrap; gap: 16px;
-  justify-content: center; max-width: 860px; width: 100%;
-  margin-bottom: 32px;
-}
-
-.trip-card {
-  background: var(--bg2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 24px 28px;
-  cursor: pointer;
-  min-width: 200px;
-  transition: border-color .2s, transform .15s, box-shadow .2s;
-}
-.trip-card:hover {
-  border-color: var(--orange);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(252,76,2,0.15);
-}
-.trip-card-year { font-size: 2rem; font-weight: 800; color: var(--orange); line-height: 1; }
-.trip-card-dest { font-size: 1.05rem; font-weight: 600; margin-top: 4px; }
-.trip-card-meta { display: flex; gap: 12px; margin-top: 10px; color: var(--muted); font-size: .82rem; }
-
-.home-actions { display: flex; gap: 12px; }
 .btn-secondary {
   background: var(--bg3); border: 1px solid var(--border);
   color: var(--text); padding: 10px 18px; border-radius: 8px;
@@ -822,7 +782,7 @@ td.gc-pts.pts-leader { color: #16a34a; }
   --muted: #6a6e78;
 }
 :root[data-theme="light"] #nav { background: rgba(255,255,255,0.92); }
-html, body, .day-info-panel, .overview-left, .trip-card, .day-card, #nav {
+html, body, .day-info-panel, .overview-left, .day-card, #nav {
   transition: background-color .25s ease, color .25s ease, border-color .25s ease;
 }
 .screen.active { animation: screenFade .28s ease; }
@@ -916,7 +876,7 @@ html, body, .day-info-panel, .overview-left, .trip-card, .day-card, #nav {
 @media print {
   @page { margin: 14mm; }
   #nav, .overview-map-wrap, .ov-map-controls, .overview-hero-actions,
-  #overview-history, .home-actions, .day-map-panel { display: none !important; }
+  #overview-history, .day-map-panel { display: none !important; }
   html, body { height: auto; background: #fff; color: #000; font-size: 12px; }
   #app { height: auto; overflow: visible; }
   .screen { display: none !important; height: auto; overflow: visible; }
@@ -1003,12 +963,6 @@ html, body, .day-info-panel, .overview-left, .trip-card, .day-card, #nav {
     z-index: 1;
     background: var(--bg);
   }
-
-  /* Home screen breathing room */
-  #screen-home { padding: 24px 16px; }
-  .home-hero { margin-bottom: 28px; }
-  .home-hero-icon { font-size: 3rem; }
-  .home-hero h1 { font-size: 1.8rem; }
 
   /* Slightly larger touch targets in the nav */
   .nav-btn { padding: 8px 10px; }
