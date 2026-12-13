@@ -341,6 +341,7 @@
       return { view: 'stage', day: x ? x.i : (riding()[0] || {}).i, rt: h[2] === 'kort' ? 'short' : 'long' };
     }
     if (h[0] === 'klassement') return { view: 'kom' };
+    if (h[0] === 'trainer') return { view: 'trainer' };
     return { view: 'week' };
   }
   function route() {
@@ -358,13 +359,17 @@
     const keep = panel.scrollTop;
     if (S.view === 'week') panel.innerHTML = renderWeek();
     else if (S.view === 'stage') panel.innerHTML = renderStage(S.day);
+    else if (S.view === 'trainer' && window.Coach27) panel.innerHTML = Coach27.render();
     else panel.innerHTML = renderKom();
+    document.body.classList.toggle('coach-mode', S.view === 'trainer');
     panel.scrollTop = resetScroll ? 0 : keep;
     $('#nav-week').classList.toggle('on', S.view === 'week');
     $('#nav-kom').classList.toggle('on', S.view === 'kom');
-    bindPanel();
+    $('#nav-coach').classList.toggle('on', S.view === 'trainer');
+    if (S.view === 'trainer') { if (window.Coach27) { Coach27.bind(panel); if (resetScroll && Coach27._state.tab === 'coach') panel.scrollTop = panel.scrollHeight; } }
+    else bindPanel();
     if (S.view === 'week') bindAppCard();
-    document.title = S.view === 'stage' ? `Etappe ${stageNo(S.day)} · ${days()[S.day].funName || ''} · Vogezen 2027` : 'Vogezen 2027 · Fietsweek';
+    document.title = S.view === 'trainer' ? 'Trainer · Vogezen 2027' : S.view === 'stage' ? `Etappe ${stageNo(S.day)} · ${days()[S.day].funName || ''} · Vogezen 2027` : 'Vogezen 2027 · Fietsweek';
   }
   function applyView(moveCamera) {
     if (!S.map || !S.styleReady || !S.trip) return;
@@ -400,6 +405,7 @@
   function onData(kind) {
     if (!S.view) return;
     if (kind === 'weather') { refreshConditions(); return; }
+    if (S.view === 'trainer') { applyView(false); return; } // don't redraw the chat while typing
     render(false);
     applyView(kind === 'tracks' && !S._fittedOnce);
     if (kind === 'tracks') S._fittedOnce = true;
@@ -1122,5 +1128,5 @@
   boot();
 
   // exposed for debugging and tests
-  window.RB27 = { S, climbsOf, startFly, stopFly, route };
+  window.RB27 = { S, climbsOf, startFly, stopFly, route, render };
 })();

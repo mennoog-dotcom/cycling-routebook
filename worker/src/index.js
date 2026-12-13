@@ -7,15 +7,15 @@
 //   GET /standings        public JSON the site reads (CORS)
 //   GET /route/<id>       route geometry of a Strava route, [[lat,lng,ele],...] (CORS, cached)
 //   GET /sync?key=...     manual sync trigger (protected by SYNC_KEY if set)
+//   POST /coach/*         personal trainer (see coach.js)
 // Plus a cron trigger that runs the same sync automatically.
 //
 // Secrets are provided via env: STRAVA_CLIENT_SECRET (required), SYNC_KEY (optional).
 // Public vars (wrangler.toml): STRAVA_CLIENT_ID, REDIRECT_URI, ALLOW_ORIGIN.
 
 import { loadConfig } from './sheet.js';
-
-const STRAVA = 'https://www.strava.com';
-const API = 'https://www.strava.com/api/v3';
+import { STRAVA, API, accessToken, getJson } from './strava.js';
+import { handleCoach } from './coach.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -26,6 +26,7 @@ export default {
       if (p === '/auth/start') return authStart(env);
       if (p === '/auth/callback') return authCallback(url, env);
       if (p === '/standings') return standings(request, env);
+      if (p.startsWith('/coach/')) return handleCoach(p, request, env, ctx);
       const rm = p.match(/^\/route\/(\d{1,25})$/);
       if (rm) return route(rm[1], request, env);
       if (p === '/sync') {
@@ -187,40 +188,13 @@ async function syncAll(env) {
   return out;
 }
 
-// Exchange the stored refresh token for a fresh access token; persist rotation.
-async function accessToken(env, rider) {
-  const res = await fetch(`${STRAVA}/oauth/token`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: env.STRAVA_CLIENT_ID,
-      client_secret: env.STRAVA_CLIENT_SECRET,
-      grant_type: 'refresh_token',
-      refresh_token: rider.refreshToken
-    })
-  });
-  const tok = await res.json();
-  if (!tok.access_token) throw new Error('token refresh failed for ' + rider.athleteId);
-  if (tok.refresh_token && tok.refresh_token !== rider.refreshToken) {
-    rider.refreshToken = tok.refresh_token;
-    await env.KOM.put(`rider:${rider.athleteId}`, JSON.stringify(rider));
-  }
-  return tok.access_token;
-}
-
-async function getJson(url, token) {
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 429) throw new Error('rate limited');
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
-  return r.json();
-}
-
 // ── helpers ─────────────────────────────────────────────────────────────────
-function corsHeaders(env) {
+export function corsHeaders(env) {
   return {
     'Access-Control-Allow-Origin': env.ALLOW_ORIGIN || '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'content-type'
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'content-type, authorization',
+    'Access-Control-Max-Age': '86400'
   };
 }
 function json(obj, status, env) {

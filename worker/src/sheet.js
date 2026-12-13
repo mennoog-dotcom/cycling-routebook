@@ -29,6 +29,31 @@ export async function loadConfig(env) {
   return cfg;
 }
 
+// Rider list only (name + Strava athlete id), for the personal trainer. Works
+// even before the daily KOM segments are filled in. Cached 1 hour.
+export async function loadRiders(env) {
+  const cfg = await loadConfig(env);
+  if (cfg.fromSheet) return cfg.riders;
+  const cached = await env.KOM.get('sheet-riders');
+  if (cached) { try { return JSON.parse(cached); } catch {} }
+  let riders = null;
+  if (env.SHEET_ID) for (const tab of ['Renners', 'Sheet9']) {
+    try {
+      const r = await fetch(`https://docs.google.com/spreadsheets/d/${env.SHEET_ID}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(tab)}`);
+      if (!r.ok) continue;
+      const found = {};
+      for (const row of parseCsv(await r.text())) {
+        const a = String(row[0] ?? '').trim(), m = String(row[1] ?? '').match(/strava\.com\/athletes\/(\d+)/);
+        if (m && a) found[m[1]] = a.replace(/[<>]/g, '');
+      }
+      if (Object.keys(found).length) { riders = found; break; }
+    } catch {}
+  }
+  if (!riders) return CONFIG.riders;
+  await env.KOM.put('sheet-riders', JSON.stringify(riders), { expirationTtl: 3600 });
+  return riders;
+}
+
 function parse(rows) {
   const riders = {}, stages = [];
   let inSeg = false;
