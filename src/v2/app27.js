@@ -496,7 +496,7 @@
       <footer class="src">
         <span>${t.sourceMode === 'live' ? `Live uit het <a href="https://docs.google.com/spreadsheets/d/${esc(t.sheetId)}/edit" target="_blank" rel="noopener">planningssheet</a>. Wijzig het sheet en deze pagina past zich aan.` : `Offline kopie van het sheet (${esc((t.sourceMode || '').split(':')[1] || '')}).`}</span>
         <span>Cols en kaart: OpenStreetMap · weer: Open-Meteo · foto's: Wikipedia</span>
-        <span><a href="../index.html?trip=2027&classic=1">Klassieke weergave</a> · <a href="../index.html">Eerdere edities</a></span>
+        <span><a href="../classic/?trip=2027">Klassieke weergave</a> · <a href="../">Alle edities</a></span>
       </footer>
     </div>`;
   }
