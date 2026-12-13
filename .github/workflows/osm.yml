@@ -47,7 +47,9 @@ jobs:
   # Publish the new data (see deploy.yml for why this is called explicitly)
   deploy:
     needs: refresh
-    if: needs.refresh.outputs.changed == 'true'
+    # Pages only accepts deploys from the default branch, so on other branches (e.g. when this
+    # workflow is test-run after a push) the sync commits its data but does not try to deploy.
+    if: needs.refresh.outputs.changed == 'true' && github.ref == 'refs/heads/master'
     permissions:
       contents: read
       pages: write

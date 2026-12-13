@@ -147,7 +147,7 @@ In the repo settings, set Pages → Source to **GitHub Actions**. Until that is 
 |------------|--------------|
 | Code or content on `master` | Deploy runs on the push |
 | A route or the vacation house address in the Google Sheet | The next hourly sync commits updated `routes.js` / `osm.js` if anything changed, then deploys. The 2027 page also reads the sheet live, so sheet text changes show up without a deploy |
-| `scripts/update-osm.mjs` or `osm.yml` | Pushing a change to either file also starts the sync, so you can test a script change without waiting for the hour. The sync itself only deploys if it found new data to commit |
+| `scripts/update-osm.mjs` or `osm.yml` | Pushing a change to either file also starts the sync, so you can test a script change without waiting for the hour. The sync itself only deploys if it found new data to commit, and only on `master` |
 | `worker/` | Nothing: the live worker keeps running the last version you deployed. To publish a worker change, run `npx wrangler deploy` in `worker/` yourself |
 
 ### Checking and troubleshooting
