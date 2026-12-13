@@ -7,9 +7,9 @@
  *  - map tiles, terrain, fonts, libraries, photos: cache first, so a map you
  *    have seen (or saved with "Bewaar offline") keeps working
  * Bump VERSION to drop old caches after a big change. */
-const VERSION = 'rb27-v6';
+const VERSION = 'rb27-v7';
 const APP = VERSION + '-app', DATA = VERSION + '-data', TILES = 'rb27-tiles', LIB = 'rb27-lib';
-const SHELL = ['./', './index.html', './app27.js', './app27.css', './manifest.webmanifest', './icons/gb-icon-192.png',
+const SHELL = ['./', './index.html', './js/app.js', './css/app.css', './manifest.webmanifest', './icons/gb-icon-192.png',
   '../shared/js/gpx-parser.js', '../shared/js/race-style.js', '../shared/js/sheet-source.js', '../shared/js/auto-data.js',
   '../shared/trips/2027-vogezen/config.js', '../shared/trips/2027-vogezen/snapshot.js', '../shared/trips/2027-vogezen/routes.js', '../shared/trips/2027-vogezen/osm.js'];
 const MAX_TILES = 9000;

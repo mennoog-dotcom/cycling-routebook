@@ -15,7 +15,7 @@ Trips so far:
 src/            everything that is built into the website (Vite root)
   index.html      landing page (the GitHub Pages home URL): includes a card per trip
   classic/        the original app (v1): index.html, js/, css/, trips/2026-annecy/, archive/
-  v2/             the immersive 2027 app (PWA): index.html, app27.js/css, sw.js, manifest, icons
+  v2/             the immersive 2027 app (PWA): index.html, js/, css/, sw.js, manifest, icons
   shared/         used by both apps: js/ (data pipeline) and trips/2027-vogezen/ (sheet-driven trip data)
 worker/         Cloudflare Worker (Strava KOM sync), separate from the site
 scripts/        update-osm.mjs, run hourly by .github/workflows/osm.yml
@@ -28,7 +28,7 @@ scripts/        update-osm.mjs, run hourly by .github/workflows/osm.yml
 - **Classic app** (`src/classic/`): a week overview and a per-day view with map, altitude chart and climb popups for one trip, chosen with `?trip=<year>`.  It can show any trip, including the sheet-driven 2027 one (`classic/?trip=2027`).
 - **v2 app** (`src/v2/`): a newer immersive page (3D map, week/Klassement views) and installable PWA that works offline (`sw.js`, `manifest.webmanifest`). It currently only shows the 2027 trip.
 
-They are separate pages with separate code and styling (`src/classic/js/app.js` + `src/classic/css/style.css` vs `src/v2/app27.js` + `src/v2/app27.css`), and they load different MapLibre versions. They do not share UI code. What they share (in `src/shared/`) is the 2027 **data pipeline**.
+They are separate pages with separate code and styling (`src/classic/js/app.js` + `src/classic/css/style.css` vs `src/v2/js/app.js` + `src/v2/css/app.css`), and they load different MapLibre versions. They do not share UI code. What they share (in `src/shared/`) is the 2027 **data pipeline**.
 
 Consequence: a change under `src/shared/` affects both front-ends and should be checked in both. A change under `src/classic/` only affects the classic app, and a change under `src/v2/` only affects v2. The v2 service worker lists the shared files it caches in `SHELL` in `src/v2/sw.js`; add a file there if v2 starts using a new one.
 
@@ -174,7 +174,7 @@ Both front-ends call it (`backendUrl` in the trip configs). Check that it is up 
 
 ### Where we are now ("step one")
 
-Vite builds `src/index.html` and `src/classic/index.html` (the classic CSS is minified and hashed). The scripts cannot be bundled, so `vite.config.js` copies every other file into `dist/` untouched, at the same relative paths (the `copyStatic` plugin and the `handledByVite` list). v2 is copied entirely as-is, because its service worker (`src/v2/sw.js`) caches fixed file names in `SHELL` (`app27.css`, the manifest, icons) that Vite would rename with hashes.
+Vite builds `src/index.html` and `src/classic/index.html` (the classic CSS is minified and hashed). The scripts cannot be bundled, so `vite.config.js` copies every other file into `dist/` untouched, at the same relative paths (the `copyStatic` plugin and the `handledByVite` list). v2 is copied entirely as-is, because its service worker (`src/v2/sw.js`) caches fixed file names in `SHELL` (`css/app.css`, the manifest, icons) that Vite would rename with hashes.
 
 ### Why the scripts cannot be bundled yet
 
@@ -187,7 +187,7 @@ Each step can be deployed on its own, so do them in this order:
 1. **Shared data pipeline to ES modules**: convert `src/shared/js/*` to `import`/`export` and load it with `<script type="module">`. The trip data files (`trip.js`, `config.js`, `snapshot.js`, `routes.js`, `osm.js`, `competition.js`) stop assigning to `window` and export their data instead (or become JSON). `scripts/update-osm.mjs` reads and writes these files in the current `window.…` format (it uses `vm.runInNewContext`), so it has to change with them.
 2. **Classic app to ES modules**: convert `app.js`, `map-view.js` and `chart-view.js` to imports, and replace the inline `onclick` handlers with event listeners.
 3. **npm packages instead of CDN links**: `maplibre-gl` (classic uses 4.7.1, v2 uses 5.24.0, so pick one), `chart.js`, and SheetJS (now loaded lazily from jsDelivr by `sheet-source.js`; switch to a dynamic `import()`, and note that the `xlsx` package on npm is outdated, so use SheetJS's own distribution). Optionally self-host the fonts.
-4. **v2 to ES modules**: convert `src/v2/app27.js` the same way, and make `src/v2/index.html` a normal Vite input.
+4. **v2 to ES modules**: convert `src/v2/js/app.js` the same way, and make `src/v2/index.html` a normal Vite input.
 5. **PWA**: use [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app/) in `injectManifest` mode. It keeps the custom caching and the "Bewaar offline" prefetch code in `sw.js`, and generates the precache list and the manifest. That removes the hand-kept `SHELL` list and the manual `VERSION` bump, because hashed file names are precached automatically.
 6. **Clean up**: delete `copyStatic` and `handledByVite` from `vite.config.js`, drop the warning note, and update this README (tech stack, layout, tips).
 

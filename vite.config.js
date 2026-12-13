@@ -12,7 +12,7 @@ const out = resolve(import.meta.dirname, 'dist');
 // the classic scripts and the trip data keep working as before.
 //
 // v2 is copied entirely as-is, including its index.html: it is an installable
-// PWA whose service worker caches fixed file names (./app27.css, the manifest,
+// PWA whose service worker caches fixed file names (./css/app.css, the manifest,
 // icons), and Vite would rename those with hashes and break it. Moving v2 into
 // Vite properly (vite-plugin-pwa) is a later step.
 const handledByVite = [
