@@ -16,6 +16,7 @@ src/            everything that is built into the website (Vite root)
   index.html      landing page (the GitHub Pages home URL): includes a card per trip
   classic/        the original app (v1): index.html, js/, css/, trips/2026-annecy/, archive/
   v2/             the immersive 2027 app (PWA): index.html, js/, css/, sw.js, manifest, icons
+  2027/           redirect only: the old address of the v2 app; sends links and installed apps on to v2/
   shared/         used by both apps: js/ (data pipeline) and trips/2027-vogezen/ (sheet-driven trip data)
 worker/         Cloudflare Worker (Strava KOM sync), separate from the site
 scripts/        update-osm.mjs, run hourly by .github/workflows/osm.yml
