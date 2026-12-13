@@ -70,3 +70,23 @@ activity efforts.
 - Efforts are matched to a stage by the **activity date**, so a segment reused on
   two days (e.g. the huisklim) is attributed correctly.
 - Secrets live only in the Worker env — never in this repo.
+
+## Personal trainer (`/coach/*`)
+The route book has a **Trainer** tab (`2027/coach27.js`): every rider picks
+their name from the sheet's rider list, chooses a 4-digit PIN once, and chats
+with their own coach (Claude, model in `COACH_MODEL`). The coach keeps a
+profile, notes, a training plan towards the trip and the recent chat per rider
+in KV (`coach:*` keys), and reads the rider's Strava rides when they connected
+Strava (same link as the KOM sync).
+
+Setup once (PowerShell, from `worker/`):
+```
+npm install
+npx.cmd wrangler secret put ANTHROPIC_API_KEY    # key from platform.claude.com
+npx.cmd wrangler deploy
+```
+Optional: `npx.cmd wrangler secret put ADMIN_KEY`, then clear a forgotten PIN with
+`curl -X POST https://kom-sync.mennoog.workers.dev/coach/admin/reset-pin -d '{"key":"<ADMIN_KEY>","id":"<strava athlete id>"}'`.
+
+Limits (wrangler.toml): `COACH_DAILY_LIMIT` messages per rider per day,
+`COACH_MONTHLY_LIMIT` messages per month for the whole group.

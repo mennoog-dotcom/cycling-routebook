@@ -33,5 +33,12 @@ OWNER_ATHLETE = "453932"
 # Your GitHub Pages origin, for CORS on /standings and /route.
 ALLOW_ORIGIN = "https://mennoog-dotcom.github.io"
 
+# Personal trainer (/coach/*, see src/coach.js). Model and message limits.
+COACH_MODEL = "claude-opus-5-5"
+COACH_DAILY_LIMIT = "25"      # messages per rider per day
+COACH_MONTHLY_LIMIT = "1500"  # messages per month for the whole group
+
 # Secret (NOT here) — set with:  wrangler secret put STRAVA_CLIENT_SECRET
 # Optional: wrangler secret put SYNC_KEY   (to protect the manual /sync trigger)
+# Trainer:  wrangler secret put ANTHROPIC_API_KEY
+# Optional: wrangler secret put ADMIN_KEY  (to clear a rider's PIN; SYNC_KEY works too)
