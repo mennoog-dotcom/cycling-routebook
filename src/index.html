@@ -58,6 +58,25 @@
   <script>
     TripTotals.show(2026);
     SheetSource.loadAll().then(() => TripTotals.show(2027)).catch(() => {});
+    // Keep owner flags such as ?edit=1 when opening a trip, so
+    // /cycling-routebook/?edit=1 still leads to the editable routebook.
+    const keep = new URLSearchParams(location.search);
+    // Old links (/?trip=2027) open that trip directly, as before the Vite move.
+    const oldTrip = keep.get('trip');
+    keep.delete('trip');
+    if (oldTrip) {
+      const card = document.querySelector(`a.trip[href^="${oldTrip === '2027' ? 'v2/' : 'classic/?trip=' + oldTrip}"]`);
+      if (card) {
+        const url = new URL(card.getAttribute('href'), location.href);
+        keep.forEach((v, k) => url.searchParams.set(k, v));
+        location.replace(url.href);
+      }
+    }
+    if ([...keep].length) document.querySelectorAll('a.trip').forEach(a => {
+      const url = new URL(a.getAttribute('href'), location.href);
+      keep.forEach((v, k) => url.searchParams.set(k, v));
+      a.href = url.href;
+    });
   </script>
 </body>
 </html>
