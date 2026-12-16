@@ -1,7 +1,7 @@
 /* OpenStreetMap extract (passes, summits, viewpoints, villages) along the
  * routes in the sheet, © OpenStreetMap contributors, ODbL. Refreshed daily by
  * .github/workflows/osm.yml (scripts/update-osm.mjs); do not edit by hand. */
-window.OSM_FALLBACK = (window.OSM_FALLBACK || []).concat([
+export const OSM_FALLBACK = [
 {"name":"Col d'Auxelles","lat":47.74786,"lng":6.75771,"ele":827,"kind":"pass"},
 {"name":"Col d'Hahnenbrunnen","lat":47.95157,"lng":7.01951,"ele":1186,"kind":"pass","wikidata":"Q17625028","wiki":"https://fr.wikipedia.org/wiki/Col%20du%20Hahnenbrunnen"},
 {"name":"Col d'Oberlauchen","lat":47.94803,"lng":7.04553,"ele":1211,"kind":"pass"},
@@ -3006,5 +3006,5 @@ window.OSM_FALLBACK = (window.OSM_FALLBACK || []).concat([
 {"name":"Table d'Orientation de la Tête des Champs","lat":47.91585,"lng":6.82758,"ele":997,"kind":"view"},
 {"name":"Table Orientation du Drumont","lat":47.90217,"lng":6.91671,"ele":1200,"kind":"view"},
 {"name":"Tête de Fellering (Grand Drumont)","lat":47.91008,"lng":6.92893,"ele":1223,"kind":"view"}
-]);
-window.ROUTEBOOK_GEO = Object.assign(window.ROUTEBOOK_GEO || {}, {"6 bis chem. du frenat, 88160 fresse-sur-moselle, france":[47.88392,6.81485]});
+];
+export const ROUTEBOOK_GEO = {"6 bis chem. du frenat, 88160 fresse-sur-moselle, france":[47.88392,6.81485]};

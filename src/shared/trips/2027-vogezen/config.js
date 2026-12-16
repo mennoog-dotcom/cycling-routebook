@@ -8,8 +8,9 @@
  *   - KOM ranking from the worker (/standings)
  * Nothing in this file needs editing during the year.
  */
-window.ROUTEBOOK_SOURCES = window.ROUTEBOOK_SOURCES || [];
-window.ROUTEBOOK_SOURCES.push({
+import snapshot from './snapshot.js';
+
+export default {
   year: 2027,
   sheetId: '1m1fShTsnR059EHccdC15EqonUw2yzvjJYYVdsigB38o',
   // Defaults, each can be overridden in an optional "Trip" tab (key | value)
@@ -20,5 +21,5 @@ window.ROUTEBOOK_SOURCES.push({
   center: [6.92, 47.92],
   defaultZoom: 10,
   backendUrl: 'https://kom-sync.mennoog.workers.dev',
-  snapshot: () => window.SHEET_SNAPSHOT_2027
-});
+  snapshot
+};

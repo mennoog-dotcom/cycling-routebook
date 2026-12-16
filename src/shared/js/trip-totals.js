@@ -1,6 +1,6 @@
 /* Trip totals (riding days, km, hm) for the trip cards on the landing page.
  * Km and hm count the long route of each day. */
-const TripTotals = {
+export const TripTotals = {
   of(trip) {
     const days = trip && Array.isArray(trip.days) ? trip.days : [];
     return {
@@ -17,9 +17,8 @@ const TripTotals = {
     return `<span>${t.riding} ritdagen</span><span>${Math.round(t.km)} km</span><span>${t.hm.toLocaleString("nl-NL")} hm</span>`;
   },
 
-  // Fill every <… class="totals" data-trip="<year>"> element from window.TRIP_<year>
-  show(year) {
-    const trip = window[`TRIP_${year}`];
+  // Fill every <… class="totals" data-trip="<year>"> element from that trip
+  show(year, trip) {
     document.querySelectorAll(`.totals[data-trip="${year}"]`).forEach((el) => {
       el.innerHTML = this.html(trip);
     });

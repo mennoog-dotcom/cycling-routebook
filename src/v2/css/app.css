@@ -1,3 +1,4 @@
+@import 'maplibre-gl/dist/maplibre-gl.css';
 /* Vogezen 2027 — immersive route book */
 :root {
   --bg: #0c0e12;

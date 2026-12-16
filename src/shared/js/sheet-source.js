@@ -18,18 +18,20 @@
  *   Stops    (optional) Rit | Km | Type (koffie/lunch/water/foto) | Naam | Notitie
  *   Cols     (optional) Rit | Naam | Top (m) | Link — overrides auto col names
  */
-const SheetSource = {
-  DAY_NAMES: { za: 'Zaterdag', zo: 'Zondag', ma: 'Maandag', di: 'Dinsdag', wo: 'Woensdag', do: 'Donderdag', vr: 'Vrijdag', vrij: 'Vrijdag' },
-  XLSX_URL: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+import { SOURCES } from '../trips/index.js';
 
+export const SheetSource = {
+  DAY_NAMES: { za: 'Zaterdag', zo: 'Zondag', ma: 'Maandag', di: 'Dinsdag', wo: 'Woensdag', do: 'Donderdag', vr: 'Vrijdag', vrij: 'Vrijdag' },
+
+  // { <year>: { trip, competition } } for every sheet-driven trip that could be read
   async loadAll() {
-    const srcs = window.ROUTEBOOK_SOURCES || [];
-    await Promise.all(srcs.map(async src => {
+    const out = {};
+    await Promise.all(SOURCES.map(async src => {
       let tabs = null, mode = 'live';
       try { tabs = await this._fetchXlsx(src.sheetId); } catch (e) { tabs = null; }
       if (!tabs) { try { tabs = await this._fetchGviz(src.sheetId); } catch (e) { tabs = null; } }
       if (!tabs) {
-        const snap = typeof src.snapshot === 'function' ? src.snapshot() : src.snapshot;
+        const snap = src.snapshot;
         if (!snap) return;
         tabs = {}; Object.entries(snap.tabs).forEach(([k, v]) => tabs[k.toLowerCase()] = this.parseCsv(v));
         mode = 'snapshot:' + (snap.takenAt || '');
@@ -37,15 +39,17 @@ const SheetSource = {
       try {
         const { trip, competition } = this.build(src, tabs);
         trip.sourceMode = mode;
-        window[`TRIP_${src.year}`] = trip;
-        if (competition) window[`COMPETITION_${src.year}`] = competition;
+        trip.bundled = src.bundled;   // tracks, OSM names and geocoded address (see auto-data.js)
+        out[src.year] = { trip, competition };
       } catch (e) { console.warn('Sheet kon niet gelezen worden', e); }
     }));
+    return out;
   },
 
   // ── fetching ────────────────────────────────────────────────────────────
   async _fetchXlsx(id) {
-    await this._loadScript(this.XLSX_URL, () => window.XLSX);
+    // SheetJS is large, so it is only fetched when a sheet is read
+    const XLSX = await import('xlsx');
     const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { credentials: 'omit' });
     if (!r.ok) throw new Error('xlsx ' + r.status);
     const buf = await r.arrayBuffer();
@@ -67,14 +71,6 @@ const SheetSource = {
     // gviz silently serves the FIRST tab for unknown names: drop duplicates of it
     names.forEach((n, i) => { if (texts[i] && (i === 0 || texts[i] !== texts[0])) tabs[n.toLowerCase()] = this.parseCsv(texts[i]); });
     return tabs;
-  },
-
-  _loadScript(url, ready) {
-    if (ready()) return Promise.resolve();
-    return new Promise((res, rej) => {
-      const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = rej;
-      document.head.appendChild(s);
-    });
   },
 
   parseCsv(text) {

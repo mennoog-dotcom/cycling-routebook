@@ -1,4 +1,17 @@
+import { GPXParser } from '../../shared/js/gpx-parser.js';
+import { RaceStyle } from '../../shared/js/race-style.js';
+import { SheetSource } from '../../shared/js/sheet-source.js';
+import { AutoData } from '../../shared/js/auto-data.js';
+import trip2026 from '../trips/2026-annecy/trip.js';
+import gpxBundle from '../trips/2026-annecy/gpx-bundle.js';
+import competition2026 from '../trips/2026-annecy/competition.js';
+import { ChartView } from './chart-view.js';
+import { MapView } from './map-view.js';
+import { WeekStrip } from './week-strip.js';
+
 const App = {
+  // Hand-written trips; the sheet-driven ones are added once loaded (see init)
+  trips: { 2026: { trip: trip2026, competition: competition2026 } },
   trip: null,
   currentDayIdx: null,
   routeType: 'long',
@@ -15,13 +28,46 @@ const App = {
     // Choosing a trip happens on the landing page (../); this page needs ?trip=<year>
     const want = +new URLSearchParams(location.search).get('trip');
     if (!want) { this._goHome(); return; }
-    if (window[`TRIP_${want}`]) this.loadTrip(want);
+    this._bindActions();
+    if (this.trips[want]) this.loadTrip(want);
     // Trips driven by a Google Sheet (see shared/js/sheet-source.js) arrive async.
-    if (typeof SheetSource !== 'undefined') SheetSource.loadAll().then(() => {
+    SheetSource.loadAll().then(sheetTrips => {
+      Object.assign(this.trips, sheetTrips);
       if (this.trip) return;
-      if (window[`TRIP_${want}`]) this.loadTrip(want); else this._goHome();
+      if (this.trips[want]) this.loadTrip(want); else this._goHome();
     });
-    else if (!this.trip) this._goHome();
+  },
+
+  // Buttons and fields in rendered HTML name their handler in data-action (click),
+  // data-input or data-change; one listener each on the document runs it.
+  _actions: {
+    openDay(el) { this.openDay(+el.dataset.idx, el.dataset.rt); },
+    renderCompetition() { this._renderCompetition(); },
+    resetDayOrder() { this._resetDayOrder(); },
+    showClimbPopup(el) { this._showClimbPopup(+el.dataset.idx); },
+    addClimb() { this._addClimb(); },
+    resetClimbs() { this._resetClimbs(); },
+    toggleGeomEdit() { this._toggleGeomEdit(); },
+    mergeClimbWithNext(el) { this._mergeClimbWithNext(+el.dataset.idx); },
+    deleteClimb(el) { this._deleteClimb(+el.dataset.idx); },
+    saveClimbGeometry(el) { this._saveClimbGeometry(+el.dataset.idx); },
+    promoteClimbToKom(el) { this._promoteClimbToKom(+el.dataset.idx); },
+    saveClimbUrl(el) { this._saveClimbUrl(+el.dataset.idx); },
+    toggleUrlEdit() { this._toggleUrlEdit(); },
+    saveTimedSegment() { this._saveTimedSegment(); },
+    saveCoffee() { this._saveCoffee(); },
+    saveStageDesc() { this._saveStageDesc(); },
+    saveClimbNote(el) { this._saveClimbNote(+el.dataset.idx); },
+    setClimbCategory(el) { this._setClimbCategory(+el.dataset.idx, el.value); },
+    stravaSoon() { alert('De Strava-koppeling komt eraan.'); },
+  },
+
+  _bindActions() {
+    [['click', 'action'], ['input', 'input'], ['change', 'change']].forEach(([event, key]) =>
+      document.addEventListener(event, e => {
+        const el = e.target.closest(`[data-${key}]`);
+        if (el) this._actions[el.dataset[key]].call(this, el);
+      }));
   },
 
   // Called by AutoData when tracks, col names or weather arrive.
@@ -82,21 +128,20 @@ const App = {
   // ─── OVERVIEW ────────────────────────────────────────────────────────────
 
   loadTrip(year) {
-    const t = window[`TRIP_${year}`];
+    const { trip: t, competition } = this.trips[year] || {};
     if (!t) return;
     this.trip = t;
-    this.competition = window[`COMPETITION_${year}`] || null;
+    this.competition = competition || null;
     document.getElementById('btn-competition').style.display = this.competition ? '' : 'none';
     this.gpxCache = {};
-    if (this.trip.useRouteTracks) { if (typeof AutoData !== 'undefined') AutoData.attach(this); }
+    if (this.trip.useRouteTracks) AutoData.attach(this);
     else this._loadAllBundledGpx();
     this._renderOverview();
   },
 
   // Parse every bundled route upfront so overview map and day pages are instant
   _loadAllBundledGpx() {
-    const bundle = window.GPX_BUNDLE;
-    if (!bundle) return;
+    const bundle = gpxBundle;
     Object.keys(bundle).forEach(key => {
       if (!this.gpxCache[key]) this.gpxCache[key] = GPXParser.fromBundle(bundle[key]);
     });
@@ -290,14 +335,14 @@ const App = {
       <div class="stat-pill">📏 ${Math.round(totalKm)} km</div>
       <div class="stat-pill">⛰️ ${totalHm.toLocaleString()} hm</div>
       ${this.trip.basecamp ? `<div class="stat-pill">📍 ${this._esc(this.trip.basecamp)}</div>` : ''}
-      ${this.competition ? `<button class="stat-kom-btn" onclick="App._renderCompetition()">🏆 KOM-klassement →</button>` : ''}
+      ${this.competition ? `<button class="stat-kom-btn" data-action="renderCompetition">🏆 KOM-klassement →</button>` : ''}
       ${this.trip.sourceMode ? `<div class="source-line">${this.trip.sourceMode === 'live'
         ? `Live uit het <a href="https://docs.google.com/spreadsheets/d/${this.trip.sheetId}/edit" target="_blank" rel="noopener">planningssheet</a>`
         : `Offline kopie van het sheet (${this._esc(this.trip.sourceMode.split(':')[1] || '')})`}${this.trip.planned ? '' : ' · dagen nog niet ingepland, voorlopige volgorde'}</div>` : ''}`;
 
     this.overviewRouteType = 'long';
     const strip = document.getElementById('overview-strip');
-    if (strip) strip.innerHTML = RaceStyle.weekStrip(this, 'long');
+    if (strip) strip.innerHTML = WeekStrip.render(this, 'long');
 
     // Combined klimpunten box + climbers' ranking (collapsible)
     this._renderClassement();
@@ -340,7 +385,7 @@ const App = {
       const L = day.longRoute, S = day.shortRoute;
       const dotColor = MapView.DAY_COLORS[contentIdx] || '#FC4C02';
       const dragAttrs = ed ? `draggable="true" data-pos="${pos}"` : '';
-      const click = hasRide ? `onclick="App.openDay(${contentIdx}, '${rt}')"` : '';
+      const click = hasRide ? `data-action="openDay" data-idx="${contentIdx}" data-rt="${rt}"` : '';
       // Toughness for the toggled route type, falling back to the day's other route
       const starRt = (rt === 'short' ? S : L) ? rt : (L ? 'long' : 'short');
       const stars = hasRide ? this._toughnessStars(contentIdx, starRt) : 0;
@@ -372,7 +417,7 @@ const App = {
     const editorHint = ed
       ? `<div class="day-reorder-bar">
            <span class="day-reorder-hint">↕ Sleep dagen om ritten van dag te wisselen (weekdagen blijven staan).</span>
-           ${reordered ? '<button class="day-reorder-reset" onclick="App._resetDayOrder()">↺ Standaardvolgorde</button>' : ''}
+           ${reordered ? '<button class="day-reorder-reset" data-action="resetDayOrder">↺ Standaardvolgorde</button>' : ''}
          </div>`
       : '';
 
@@ -540,7 +585,7 @@ const App = {
       `<span class="week-badge cat-${k}">${counts[k]}× ${ChartView.catLabel(k)}</span>`).join('');
 
     const rows = entries.map((e, i) => `
-      <div class="rank-row" data-content="${e.idx}" onclick="App.openDay(${e.idx}, '${rt}')" title="Open ${this._esc(e.slotLabel)}">
+      <div class="rank-row" data-content="${e.idx}" data-action="openDay" data-idx="${e.idx}" data-rt="${rt}" title="Open ${this._esc(e.slotLabel)}">
         <span class="rank-pos">${i + 1}</span>
         <span class="rank-cat cat-${e.cat}">${ChartView.catLabel(e.cat)}</span>
         <span class="rank-name">${this._esc(e.name)}</span>
@@ -857,8 +902,8 @@ const App = {
   },
 
   _loadBundledGpx(idx) {
-    const bundle = window.GPX_BUNDLE;
-    if (!bundle || this.trip.useRouteTracks) return;
+    const bundle = gpxBundle;
+    if (this.trip.useRouteTracks) return;
     ['long', 'short'].forEach(type => {
       const key = `${idx}-${type}`;
       if (bundle[key] && !this.gpxCache[key]) this.gpxCache[key] = GPXParser.fromBundle(bundle[key]);
@@ -1009,7 +1054,7 @@ const App = {
     this._renderClimbs(this._namedClimbs);
 
     const gpxEl = document.getElementById('day-gpx-upload');
-    const isBundled = !!(window.GPX_BUNDLE?.[cacheKey]);
+    const isBundled = !!(gpxBundle[cacheKey]);
     if (gpx) {
       gpxEl.querySelector('.gpx-drop-zone p').textContent = isBundled
         ? `✅ GPX automatisch geladen (${(gpx.totalDistM/1000).toFixed(1)} km, ${gpx.totalGain} hm stijging)`
@@ -1102,7 +1147,7 @@ const App = {
         <span class="notes-icon">📖</span>
         <div class="note-edit-body">
           <label class="note-edit-label">Beschrijving</label>
-          <textarea id="stage-desc-input" class="stage-edit-textarea" placeholder="Beschrijving van de etappe..." oninput="App._saveStageDesc()">${this._esc(desc)}</textarea>
+          <textarea id="stage-desc-input" class="stage-edit-textarea" placeholder="Beschrijving van de etappe..." data-input="saveStageDesc">${this._esc(desc)}</textarea>
         </div>
       </div>`;
     } else if (desc && desc.trim()) {
@@ -1121,12 +1166,12 @@ const App = {
             <input id="seg-grad" class="stage-edit-input narrow" type="number" step="0.1" placeholder="% gem." value="${seg?.gradient ?? ''}">
             <input id="seg-url" class="stage-edit-input wide" type="url" placeholder="https://www.strava.com/segments/..." value="${this._esc(seg?.stravaUrl || '')}">
           </div>
-          <button class="stage-save-btn" onclick="App._saveTimedSegment()">Segment opslaan</button>
+          <button class="stage-save-btn" data-action="saveTimedSegment">Segment opslaan</button>
         </div>
       </div>`;
     } else if (seg) {
       const komLink = this.competition
-        ? `<a class="seg-link kom-link" onclick="App._renderCompetition()">🏆 Klassement →</a>` : '';
+        ? `<a class="seg-link kom-link" data-action="renderCompetition">🏆 Klassement →</a>` : '';
       html += `<div class="notes-box timed-seg"><span class="notes-icon">⏱</span>
         <span><strong>Getimed segment:</strong> ${this._esc(seg.name)}${seg.km != null ? ' · ' + this._fmt1(seg.km) + ' km' : ''}${seg.gradient != null ? ' · ' + this._fmt1(seg.gradient) + '%' : ''}
         ${seg.stravaUrl ? `<a href="${this._esc(seg.stravaUrl)}" target="_blank" class="seg-link">Strava ↗</a>` : ''}${komLink}</span></div>`;
@@ -1140,7 +1185,7 @@ const App = {
           <label class="note-edit-label">Koffie / lunch</label>
           <textarea id="coffee-text" class="stage-edit-textarea" placeholder="bv. Boulangerie in Beaufort, terras bovenaan de col...">${this._esc(coffee?.text || '')}</textarea>
           <input id="coffee-url" class="stage-edit-input wide" type="url" placeholder="https://maps.google.com/..." value="${this._esc(coffee?.mapsUrl || '')}">
-          <button class="stage-save-btn" onclick="App._saveCoffee()">Koffie/lunch opslaan</button>
+          <button class="stage-save-btn" data-action="saveCoffee">Koffie/lunch opslaan</button>
         </div>
       </div>`;
     } else if (coffee && (coffee.text || coffee.mapsUrl)) {
@@ -1537,7 +1582,7 @@ const App = {
   _heroHtml(c, idx) {
     const cat = this._climbCategory(c);
     const color = ChartView._catColor(cat);
-    return `<div class="day-hero" onclick="App._showClimbPopup(${idx})" style="--cat-color:${color}" title="Bekijk klimdetails">
+    return `<div class="day-hero" data-action="showClimbPopup" data-idx="${idx}" style="--cat-color:${color}" title="Bekijk klimdetails">
       <div class="day-hero-top">
         <span class="day-hero-tag">👑 Koning van de dag</span>
         ${cat ? `<span class="cat-badge cat-${cat}">${ChartView.catLabel(cat)}</span>` : ''}
@@ -1570,7 +1615,7 @@ const App = {
       const unnamed = !c.colName;
       const cat = this._climbCategory(c);
       const badge = cat ? `<span class="col-pill-cat cat-${cat}">${cat === 'HC' ? 'HC' : cat}</span>` : '';
-      return `<button class="col-pill${unnamed ? ' unnamed' : ''}" onclick="App._showClimbPopup(${i})" title="${c.endEle}m top">
+      return `<button class="col-pill${unnamed ? ' unnamed' : ''}" data-action="showClimbPopup" data-idx="${i}" title="${c.endEle}m top">
         ${badge}<span class="col-pill-tri">▲</span>${label}
       </button>`;
     }).join('');
@@ -1582,8 +1627,8 @@ const App = {
       <span class="climbs-bar-label">Klimmen</span>
       <div class="col-pills">${pills || '<span class="climbs-empty">Geen klimmen gedetecteerd</span>'}</div>
       <div class="climbs-bar-actions">
-        <button class="climb-action-btn" onclick="App._addClimb()" title="Nieuwe klim toevoegen">➕ Toevoegen</button>
-        ${hasOverride ? `<button class="climb-action-btn" onclick="App._resetClimbs()" title="Terug naar automatisch gedetecteerd">↺ Auto</button>` : ''}
+        <button class="climb-action-btn" data-action="addClimb" title="Nieuwe klim toevoegen">➕ Toevoegen</button>
+        ${hasOverride ? `<button class="climb-action-btn" data-action="resetClimbs" title="Terug naar automatisch gedetecteerd">↺ Auto</button>` : ''}
       </div>
     </div>`;
 
@@ -1629,21 +1674,21 @@ const App = {
 
     const editToolsHtml = ed ? `
       <div class="popup-edit-tools">
-        <button class="popup-tool-btn" onclick="App._toggleGeomEdit()" title="Start- en eindpunt aanpassen">✏️ Start/Top</button>
-        ${hasNext ? `<button class="popup-tool-btn" onclick="App._mergeClimbWithNext(${idx})" title="Samenvoegen met volgende klim">🔗 Samenvoegen</button>` : ''}
-        <button class="popup-tool-btn danger" onclick="App._deleteClimb(${idx})" title="Klim verwijderen">🗑 Verwijderen</button>
+        <button class="popup-tool-btn" data-action="toggleGeomEdit" title="Start- en eindpunt aanpassen">✏️ Start/Top</button>
+        ${hasNext ? `<button class="popup-tool-btn" data-action="mergeClimbWithNext" data-idx="${idx}" title="Samenvoegen met volgende klim">🔗 Samenvoegen</button>` : ''}
+        <button class="popup-tool-btn danger" data-action="deleteClimb" data-idx="${idx}" title="Klim verwijderen">🗑 Verwijderen</button>
       </div>
       <div id="popup-geom-row" class="popup-geom-row hidden">
         <label class="popup-geom-label">Start <input id="popup-start-input" type="number" step="0.1" min="0" value="${c.startDistKm.toFixed(1)}" class="popup-geom-input"> km</label>
         <label class="popup-geom-label">Top <input id="popup-end-input" type="number" step="0.1" min="0" value="${c.endDistKm.toFixed(1)}" class="popup-geom-input"> km</label>
-        <button class="popup-save-btn" onclick="App._saveClimbGeometry(${idx})">Opslaan</button>
+        <button class="popup-save-btn" data-action="saveClimbGeometry" data-idx="${idx}">Opslaan</button>
       </div>` : '';
 
     const catHtml = `
       <div class="popup-cat-row">
         <span class="popup-cat-label">Categorie</span>
         <span class="cat-badge cat-${effCat || 'none'}">${effCat ? ChartView.catLabel(effCat) : 'n.v.t.'}</span>
-        ${ed ? `<select class="popup-cat-select" onchange="App._setClimbCategory(${idx}, this.value)">
+        ${ed ? `<select class="popup-cat-select" data-change="setClimbCategory" data-idx="${idx}">
           <option value="auto"${!c.cat ? ' selected' : ''}>Auto${autoCat ? ` (${ChartView.catLabel(autoCat)})` : ''}</option>
           <option value="HC"${c.cat === 'HC' ? ' selected' : ''}>HC</option>
           <option value="1"${c.cat === '1' ? ' selected' : ''}>Cat 1</option>
@@ -1654,18 +1699,18 @@ const App = {
         </select>` : ''}
       </div>`;
 
-    const komHtml = ed ? `<button class="btn-promote-kom" onclick="App._promoteClimbToKom(${idx})" title="Stel in als KOM segment">⏱ Stel in als KOM</button>` : '';
+    const komHtml = ed ? `<button class="btn-promote-kom" data-action="promoteClimbToKom" data-idx="${idx}" title="Stel in als KOM segment">⏱ Stel in als KOM</button>` : '';
 
     const linkHtml = `
       <div class="popup-link-row">
         ${c.colUrl
           ? `<a href="${c.colUrl}" target="_blank" class="cyclingcols-link">Bekijk op ${/wikipedia\.org/.test(c.colUrl) ? 'Wikipedia' : 'cyclingcols.com'} ↗</a>
-             ${ed ? `<button class="popup-link-edit" onclick="App._toggleUrlEdit()" title="Link wijzigen">✏️</button>` : ''}`
-          : (ed ? `<button class="popup-tool-btn" onclick="App._toggleUrlEdit()" title="Cyclingcols-link toevoegen">🔗 Link toevoegen</button>` : '')}
+             ${ed ? `<button class="popup-link-edit" data-action="toggleUrlEdit" title="Link wijzigen">✏️</button>` : ''}`
+          : (ed ? `<button class="popup-tool-btn" data-action="toggleUrlEdit" title="Cyclingcols-link toevoegen">🔗 Link toevoegen</button>` : '')}
       </div>
       ${ed ? `<div id="popup-url-row" class="popup-geom-row hidden">
         <input id="popup-url-input" type="url" placeholder="https://www.cyclingcols.com/col/..." value="${c.colUrl || ''}" class="popup-url-input">
-        <button class="popup-save-btn" onclick="App._saveClimbUrl(${idx})">Opslaan</button>
+        <button class="popup-save-btn" data-action="saveClimbUrl" data-idx="${idx}">Opslaan</button>
       </div>` : ''}`;
 
     let noteHtml = '';
@@ -1673,7 +1718,7 @@ const App = {
       noteHtml = `
       <div class="popup-note">
         <label class="popup-note-label">📝 Notitie</label>
-        <textarea id="popup-note-input" class="popup-note-input" placeholder="bijv. café bovenaan, mooi uitzicht, lastige bocht..." oninput="App._saveClimbNote(${idx})">${savedNote}</textarea>
+        <textarea id="popup-note-input" class="popup-note-input" placeholder="bijv. café bovenaan, mooi uitzicht, lastige bocht..." data-input="saveClimbNote" data-idx="${idx}">${savedNote}</textarea>
       </div>`;
     } else if (savedNote && savedNote.trim()) {
       noteHtml = `
@@ -1852,7 +1897,6 @@ const App = {
       if (e.key === 'Enter') this._saveClimbName();
       if (e.key === 'Escape') document.getElementById('popup-edit-row').classList.add('hidden');
     };
-    document.getElementById('climb-popup').onclick = e => e.stopPropagation();
     document.getElementById('day-map').addEventListener('click', () =>
       document.getElementById('climb-popup').classList.add('hidden'), { passive: true });
 
@@ -2238,7 +2282,7 @@ const App = {
     const connectUrl = comp.backendUrl ? `${comp.backendUrl}/auth/start` : (comp.connectUrl || null);
     const connectBtn = connectUrl
       ? `<a href="${connectUrl}" class="comp-connect">🔗 Koppel je Strava</a>`
-      : `<button class="comp-connect disabled" title="Beschikbaar zodra de Strava-koppeling live is" onclick="alert('De Strava-koppeling komt eraan.')">🔗 Koppel je Strava</button>`;
+      : `<button class="comp-connect disabled" title="Beschikbaar zodra de Strava-koppeling live is" data-action="stravaSoon">🔗 Koppel je Strava</button>`;
 
     const updated = s.updatedAt ? `Bijgewerkt: ${new Date(s.updatedAt).toLocaleString('nl-NL')}` : 'Automatisch via Strava (nog niet gekoppeld)';
 
@@ -2281,4 +2325,5 @@ const App = {
   }
 };
 
+ChartView.climbCategory = c => App._climbCategory(c);
 document.addEventListener('DOMContentLoaded', () => App.init());

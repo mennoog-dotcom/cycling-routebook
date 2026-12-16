@@ -9,7 +9,7 @@
 // Usage: node scripts/update-osm.mjs   (no dependencies, Node 18+)
 
 import fs from 'node:fs';
-import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
 
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const UA = { 'user-agent': 'cycling-routebook-osm-refresh (GitHub Action)' };
@@ -65,9 +65,9 @@ function writeTracks(dir, tracks) {
  * it moves to another day in the sheet. Auto-filled by the GitHub Action
  * (scripts/update-osm.mjs) from the KOM worker's /route/<id>; the site still
  * asks the worker for any route that is not here yet. */
-window.ROUTE_TRACKS = Object.assign(window.ROUTE_TRACKS || {}, {
+export default {
 ${Object.keys(tracks).sort().map(id => `  '${id}': ${JSON.stringify(tracks[id])}`).join(',\n')}
-});
+};
 `;
   if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === body) return;
   fs.writeFileSync(file, body);
@@ -84,12 +84,13 @@ function node(el) {
   return o;
 }
 
+// The trip files are ES modules; {} when a file is missing
+const load = async file => fs.existsSync(file) ? import(pathToFileURL(file)) : {};
+
 async function refresh(dir) {
-  const ctx = { window: {} };
-  for (const f of ['config.js', 'routes.js']) if (fs.existsSync(`${dir}/${f}`)) vm.runInNewContext(fs.readFileSync(`${dir}/${f}`, 'utf8'), ctx);
-  const src = (ctx.window.ROUTEBOOK_SOURCES || [])[0];
+  const src = (await load(`${dir}/config.js`)).default;
   if (!src || !src.sheetId) return console.log(dir, ': no sheet, skipped');
-  const tracks = { ...(ctx.window.ROUTE_TRACKS || {}) };
+  const tracks = { ...(await load(`${dir}/routes.js`)).default };
   let ids = await sheetRouteIds(src.sheetId);
   console.log(dir, ': routes in sheet', ids.length);
   if (!ids.length) ids = Object.keys(tracks);   // sheet unreachable: use the bundled routes
@@ -105,9 +106,8 @@ async function refresh(dir) {
   const address = await sheetAddress(src.sheetId);
   let geo = {};
   if (address) {
-    const old = { window: {} };
-    try { vm.runInNewContext(fs.readFileSync(`${dir}/osm.js`, 'utf8'), old); } catch (e) {}
-    const known = (old.window.ROUTEBOOK_GEO || {})[address.toLowerCase()];
+    const old = await load(`${dir}/osm.js`).catch(() => ({}));
+    const known = (old.ROUTEBOOK_GEO || {})[address.toLowerCase()];
     const g = await geocode(address) || (known && { lat: known[0], lng: known[1] });   // keep the last answer when Nominatim is busy
     console.log(dir, ': address', g ? `found (${g.exact ? 'street' : 'town'})` : 'not found');
     if (g) geo[address.toLowerCase()] = [g.lat, g.lng];
@@ -151,10 +151,10 @@ async function refresh(dir) {
   const body = `/* OpenStreetMap extract (passes, summits, viewpoints, villages) along the
  * routes in the sheet, © OpenStreetMap contributors, ODbL. Refreshed daily by
  * .github/workflows/osm.yml (scripts/update-osm.mjs); do not edit by hand. */
-window.OSM_FALLBACK = (window.OSM_FALLBACK || []).concat([
+export const OSM_FALLBACK = [
 ${nodes.map(o => JSON.stringify(o)).join(',\n')}
-]);
-window.ROUTEBOOK_GEO = Object.assign(window.ROUTEBOOK_GEO || {}, ${JSON.stringify(geo)});
+];
+export const ROUTEBOOK_GEO = ${JSON.stringify(geo)};
 `;
   const file = `${dir}/osm.js`;
   if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === body) return console.log(dir, ': unchanged');
@@ -162,7 +162,7 @@ window.ROUTEBOOK_GEO = Object.assign(window.ROUTEBOOK_GEO || {}, ${JSON.stringif
   console.log(dir, ': wrote', nodes.length, 'nodes (' + nodes.filter(o => o.kind === 'place').length + ' places)');
 }
 
-for (const d of fs.readdirSync('src/shared/trips')) {
-  const dir = `src/shared/trips/${d}`;
+for (const d of fs.readdirSync('src/shared/trips', { withFileTypes: true }).filter(d => d.isDirectory())) {
+  const dir = `src/shared/trips/${d.name}`;
   if (fs.existsSync(`${dir}/osm.js`)) await refresh(dir);   // only trips whose page loads osm.js
 }

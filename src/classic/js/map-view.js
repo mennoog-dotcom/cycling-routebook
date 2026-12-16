@@ -1,4 +1,7 @@
-const MapView = {
+import maplibregl from 'maplibre-gl';
+import { ChartView } from './chart-view.js';
+
+export const MapView = {
   map: null,
   _animId: null,
   _animProgress: 0,
@@ -28,7 +31,7 @@ const MapView = {
       zoom: zoom || 10,
       pitch: 55,
       bearing: -20,
-      antialias: true
+      canvasContextAttributes: { antialias: true }
     });
 
     this.map.addControl(new maplibregl.NavigationControl(), 'top-right');
@@ -164,7 +167,6 @@ const MapView = {
   // PNG data-URL. A flat top-down view prints far more clearly than the 3-D one.
   _captureMap(width, height, drawFn) {
     return new Promise(resolve => {
-      if (typeof maplibregl === 'undefined') { resolve(null); return; }
       const container = document.createElement('div');
       container.style.cssText = `position:absolute;left:-99999px;top:0;width:${width}px;height:${height}px;`;
       document.body.appendChild(container);
@@ -185,7 +187,7 @@ const MapView = {
           style: 'https://tiles.openfreemap.org/styles/liberty',
           center: [6.35, 45.75], zoom: 9, pitch: 0, bearing: 0,
           interactive: false, attributionControl: false,
-          preserveDrawingBuffer: true, fadeDuration: 0
+          canvasContextAttributes: { preserveDrawingBuffer: true }, fadeDuration: 0
         });
       } catch (e) { container.remove(); resolve(null); return; }
 

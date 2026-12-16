@@ -1,4 +1,4 @@
-window.TRIP_2026 = {
+export default {
   year: 2026,
   destination: "Annecy, France",
   basecamp: "Annecy regio",

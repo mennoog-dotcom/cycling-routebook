@@ -50,14 +50,13 @@
     </a>
   </nav>
   <!-- Trip data, only to show the totals on the cards. 2026 is a hand-written file, 2027 is built from the sheet (live, else the bundled snapshot). -->
-  <script src="classic/trips/2026-annecy/trip.js"></script>
-  <script src="shared/js/sheet-source.js"></script>
-  <script src="shared/trips/2027-vogezen/config.js"></script>
-  <script src="shared/trips/2027-vogezen/snapshot.js"></script>
-  <script src="shared/js/trip-totals.js"></script>
-  <script>
-    TripTotals.show(2026);
-    SheetSource.loadAll().then(() => TripTotals.show(2027)).catch(() => {});
+  <script type="module">
+    import trip2026 from './classic/trips/2026-annecy/trip.js';
+    import { SheetSource } from './shared/js/sheet-source.js';
+    import { TripTotals } from './shared/js/trip-totals.js';
+
+    TripTotals.show(2026, trip2026);
+    SheetSource.loadAll().then(trips => TripTotals.show(2027, trips[2027]?.trip)).catch(() => {});
     // Keep owner flags such as ?edit=1 when opening a trip, so
     // /cycling-routebook/?edit=1 still leads to the editable routebook.
     const keep = new URLSearchParams(location.search);
