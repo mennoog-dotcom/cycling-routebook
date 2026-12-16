@@ -15,9 +15,9 @@ Trips so far:
 src/            everything that is built into the website (Vite root)
   index.html      landing page (the GitHub Pages home URL): includes a card per trip
   classic/        the original app (v1): index.html, js/, css/, trips/2026-annecy/, archive/
-  v2/             the immersive 2027 app (PWA): index.html, js/, css/, sw.js, manifest, icons
-  2027/           redirect only: the old address of the v2 app; sends links and installed apps on to v2/
-  shared/         used by both apps: js/ (data pipeline) and trips/2027-vogezen/ (sheet-driven trip data)
+  v2/             the immersive 2027 app (PWA): index.html, js/, css/, sw.js
+  shared/         used by both apps: js/ (data pipeline) and trips/ (sheet-driven trip data)
+  public/         copied as-is: v2/ (manifest, icons) and 2027/ (redirect from the old v2 address)
 worker/         Cloudflare Worker (Strava KOM sync), separate from the site
 scripts/        update-osm.mjs, run hourly by .github/workflows/osm.yml
 .github/        Github workflows
@@ -29,9 +29,9 @@ scripts/        update-osm.mjs, run hourly by .github/workflows/osm.yml
 - **Classic app** (`src/classic/`): a week overview and a per-day view with map, altitude chart and climb popups for one trip, chosen with `?trip=<year>`.  It can show any trip, including the sheet-driven 2027 one (`classic/?trip=2027`).
 - **v2 app** (`src/v2/`): a newer immersive page (3D map, week/Klassement views) and installable PWA that works offline (`sw.js`, `manifest.webmanifest`). It currently only shows the 2027 trip.
 
-They are separate pages with separate code and styling (`src/classic/js/app.js` + `src/classic/css/style.css` vs `src/v2/js/app.js` + `src/v2/css/app.css`), and they load different MapLibre versions. They do not share UI code. What they share (in `src/shared/`) is the 2027 **data pipeline**.
+They are separate pages with separate code and styling (`src/classic/js/app.js` + `src/classic/css/style.css` vs `src/v2/js/app.js` + `src/v2/css/app.css`), They do not share UI code. What they share (in `src/shared/`) is the 2027 **data pipeline**.
 
-Consequence: a change under `src/shared/` affects both front-ends and should be checked in both. A change under `src/classic/` only affects the classic app, and a change under `src/v2/` only affects v2. The v2 service worker lists the shared files it caches in `SHELL` in `src/v2/sw.js`; add a file there if v2 starts using a new one.
+Consequence: a change under `src/shared/` affects both front-ends and should be checked in both. A change under `src/classic/` only affects the classic app, and a change under `src/v2/` only affects v2. The build works out which files the v2 service worker has to cache, so there is no list to maintain. A new sheet-driven trip is added to `src/shared/trips/index.js`.
 
 ## Supporting pieces
 
@@ -55,10 +55,11 @@ For 2027, editing the Google Sheet is all that is needed: put a Strava route num
 
 ## Tech stack
 
-- **Front-end**: plain HTML, CSS and JavaScript with no framework. The scripts are classic `<script>` files that share globals, not ES modules yet.
-- **Build**: [Vite](https://vite.dev/) (dev server and build, see [Local development](#local-development) and [Moving fully to Vite](#moving-fully-to-vite)).
-- **Maps**: [MapLibre GL JS](https://maplibre.org/) (from a CDN), OpenFreeMap tiles, elevation tiles for terrain.
-- **Data**: Google Sheets (xlsx / gviz CSV export, parsed with SheetJS from a CDN), GPX files, Strava routes, OpenStreetMap via Overpass and Nominatim, Open-Meteo for weather.
+- **Front-end**: plain HTML, CSS and JavaScript (ES modules), no framework.
+- **Build**: [Vite](https://vite.dev/) (dev server and build, see [Local development](#local-development)) and [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app/) for the v2 service worker.
+- **Maps**: [MapLibre GL JS](https://maplibre.org/), OpenFreeMap tiles, elevation tiles for terrain.
+- **Libraries**: MapLibre, Chart.js and SheetJS come from npm and are part of the build. SheetJS is installed from [its own site](https://cdn.sheetjs.com/) because the npm registry copy is outdated; update it by installing a newer tarball URL. Fonts come from Google Fonts.
+- **Data**: Google Sheets (xlsx / gviz CSV export), GPX files, Strava routes, OpenStreetMap via Overpass and Nominatim, Open-Meteo for weather.
 - **Backend**: a Cloudflare Worker (`worker/`) with KV storage and a cron trigger, deployed with Wrangler.
 - **Automation**: GitHub Actions on Node 24: the hourly data sync (`scripts/update-osm.mjs`, no dependencies) and the Pages deploy.
 - **Hosting**: GitHub Pages (static files built by Vite).
@@ -97,7 +98,7 @@ npm run build     # writes dist/
 npm run preview   # serves dist/ at http://localhost:4173/
 ```
 
-The build only uses part of what Vite can do so far, and Vite prints a "can't be bundled without type=module" warning per script, which is expected. See [Moving fully to Vite](#moving-fully-to-vite).
+The service worker of the v2 app only exists in a build: test offline behaviour with `npm run build && npm run preview`, not with `npm run dev`.
 
 ### Running the sync script
 
@@ -121,7 +122,7 @@ Full one-time setup (Strava app, KV namespace, secrets) is in [worker/README.md]
 ### Tips
 
 - The 2027 app reads the live Google Sheet and the deployed worker, so it needs internet access. If the sheet is unreachable it falls back to the bundled snapshot (`src/shared/trips/2027-vogezen/snapshot.js`).
-- The 2027 service worker caches aggressively. While developing, use a hard reload or unregister it in DevTools, and bump `VERSION` in `src/v2/sw.js` after a big change so clients drop old caches.
+- The preview server and the dev server can share an origin with a service worker you installed earlier. If a page looks stale, unregister it in DevTools.
 - There are no automated tests. Check changes by hand (in `npm run dev` and `npm run preview`).
 
 ## Deployment
@@ -156,7 +157,7 @@ In the repo settings, set Pages → Source to **GitHub Actions**. Until that is 
 - Check a build before merging: `npm run build && npm run preview` (serves `dist/` at http://localhost:4173/).
 - Feature branches do not deploy. Pages deploys are limited to `master` by the default `github-pages` environment rule; to try a branch, allow it under Settings → Environments → github-pages and run the workflow by hand.
 - If a deploy fails or is wrong, look at the run in the Actions tab. To roll back, revert the commit on `master`; the push redeploys the previous state.
-- After a deploy, browsers that installed the 2027 app may keep the old version until the service worker updates (reload twice, or bump `VERSION` in `src/v2/sw.js` for big changes).
+- After a deploy, an open or installed 2027 app notices the new service worker and reloads once by itself. Nothing needs to be bumped by hand.
 
 ### The worker in production
 
@@ -170,29 +171,3 @@ What it does there:
 - **Configuration:** the riders and daily segments come from the planning Google Sheet (cached for 1 hour), with `worker/src/config.js` as a fallback. `ALLOW_ORIGIN` in `wrangler.toml` must be the Pages origin, for CORS.
 
 Both front-ends call it (`backendUrl` in the trip configs). Check that it is up by opening the worker URL, which shows a status page. Setup, secrets and the full endpoint list are in [worker/README.md](worker/README.md).
-
-## Moving fully to Vite
-
-### Where we are now ("step one")
-
-Vite builds `src/index.html` and `src/classic/index.html` (the classic CSS is minified and hashed). The scripts cannot be bundled, so `vite.config.js` copies every other file into `dist/` untouched, at the same relative paths (the `copyStatic` plugin and the `handledByVite` list). v2 is copied entirely as-is, because its service worker (`src/v2/sw.js`) caches fixed file names in `SHELL` (`css/app.css`, the manifest, icons) that Vite would rename with hashes.
-
-### Why the scripts cannot be bundled yet
-
-They are plain `<script>` files that share globals: `window.TRIP_*`, `COMPETITION_*` and `ROUTEBOOK_SOURCES`, and objects such as `App`, `MapView`, `ChartView`, `GPXParser`, `RaceStyle`, `SheetSource`, `AutoData` and `TripTotals`. The classic app also has 20 inline `onclick="App…"` handlers in `src/classic/js/app.js`. Vite only bundles ES modules.
-
-### Next steps
-
-Each step can be deployed on its own, so do them in this order:
-
-1. **Shared data pipeline to ES modules**: convert `src/shared/js/*` to `import`/`export` and load it with `<script type="module">`. The trip data files (`trip.js`, `config.js`, `snapshot.js`, `routes.js`, `osm.js`, `competition.js`) stop assigning to `window` and export their data instead (or become JSON). `scripts/update-osm.mjs` reads and writes these files in the current `window.…` format (it uses `vm.runInNewContext`), so it has to change with them.
-2. **Classic app to ES modules**: convert `app.js`, `map-view.js` and `chart-view.js` to imports, and replace the inline `onclick` handlers with event listeners.
-3. **npm packages instead of CDN links**: `maplibre-gl` (classic uses 4.7.1, v2 uses 5.24.0, so pick one), `chart.js`, and SheetJS (now loaded lazily from jsDelivr by `sheet-source.js`; switch to a dynamic `import()`, and note that the `xlsx` package on npm is outdated, so use SheetJS's own distribution). Optionally self-host the fonts.
-4. **v2 to ES modules**: convert `src/v2/js/app.js` the same way, and make `src/v2/index.html` a normal Vite input.
-5. **PWA**: use [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app/) in `injectManifest` mode. It keeps the custom caching and the "Bewaar offline" prefetch code in `sw.js`, and generates the precache list and the manifest. That removes the hand-kept `SHELL` list and the manual `VERSION` bump, because hashed file names are precached automatically.
-6. **Clean up**: delete `copyStatic` and `handledByVite` from `vite.config.js`, drop the warning note, and update this README (tech stack, layout, tips).
-
-### Things to keep in mind
-
-- Keep `base: './'` in `vite.config.js`: the site is served under `/cycling-routebook/`.
-- The hourly sync workflow must keep working: trip data stays in `src/shared/trips/`, and the workflow still commits and then calls `deploy.yml`.
