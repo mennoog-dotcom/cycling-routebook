@@ -17,7 +17,7 @@ src/            everything that is built into the website (Vite root)
   classic/        the original app (v1): index.html, js/, css/, trips/2026-annecy/, archive/
   v2/             the immersive 2027 app (PWA): index.html, js/, css/, sw.js
   shared/         used by both apps: js/ (data pipeline) and trips/ (sheet-driven trip data)
-  public/         copied as-is: v2/ (manifest, icons) and 2027/ (redirect from the old v2 address)
+public/         copied into the site as-is: v2/ (manifest, icons) and 2027/ (redirect from the old v2 address)
 worker/         Cloudflare Worker (Strava KOM sync), separate from the site
 scripts/        update-osm.mjs, run hourly by .github/workflows/osm.yml
 .github/        Github workflows

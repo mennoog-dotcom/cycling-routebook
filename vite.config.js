@@ -5,7 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 const root = resolve(import.meta.dirname, 'src');
 const out = resolve(import.meta.dirname, 'dist');
 
-// Three pages: the landing page and the two apps. Files in src/public are copied
+// Three pages: the landing page and the two apps. src/ is the root, so the folders
+// in it are the site's addresses. Files in public/ are copied
 // to dist as they are, at the same paths: the v2 manifest and icons, and the
 // redirect from the old /2027/ address.
 
@@ -55,6 +56,7 @@ const v2ServiceWorker = () => VitePWA({
 export default defineConfig({
   root,
   base: './',
+  publicDir: resolve(import.meta.dirname, 'public'),
   plugins: [collectV2Files(), v2ServiceWorker()],
   build: {
     outDir: out,
