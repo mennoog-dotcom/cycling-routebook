@@ -12,7 +12,9 @@
  * All sources are free, keyless and CORS-enabled. Every step fails soft: the
  * book renders with what it has and fills in as data arrives.
  */
-const AutoData = {
+import { GPXParser } from './gpx-parser.js';
+
+export const AutoData = {
   OVERPASS: ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'],
   DAY_MS: 864e5,
 
@@ -43,11 +45,11 @@ const AutoData = {
   locateBase(trip, cache) {
     if (!trip.address) return false;
     const prev = trip.base, key = trip.address.trim().toLowerCase();
-    const g = (window.ROUTEBOOK_GEO || {})[key];
+    const g = (trip.bundled?.geo || {})[key];
     let base = g ? { lat: g[0], lng: g[1], how: 'adres' } : null;
     if (!base) {
       const town = (trip.basecamp || '').toLowerCase();
-      const tn = (window.OSM_FALLBACK || []).find(n => n.kind === 'place' && n.name.toLowerCase() === town);
+      const tn = (trip.bundled?.osm || []).find(n => n.kind === 'place' && n.name.toLowerCase() === town);
       const starts = this._routes(trip).map(x => cache && cache[x.key] && cache[x.key].points[0]).filter(Boolean);
       const shared = starts.filter(a => starts.filter(b => this._km(a.lat, a.lng, b.lat, b.lng) < 0.3).length >= Math.max(2, starts.length / 2));
       if (shared.length && (!tn || this._km(shared[0].lat, shared[0].lng, tn.lat, tn.lng) < 6)) base = { lat: shared[0].lat, lng: shared[0].lng, how: 'start' };
@@ -71,7 +73,7 @@ const AutoData = {
 
   // ── tracks ──────────────────────────────────────────────────────────────
   async loadTracks(trip, cache, onUpdate) {
-    const bundled = window.ROUTE_TRACKS || {};
+    const bundled = trip.bundled?.tracks || {};
     const missing = [];
     this._routes(trip).forEach(({ r, key }) => {
       if (cache[key] || !r.stravaId) return;
@@ -110,7 +112,7 @@ const AutoData = {
     const bb = [s - .02, w - .02, n + .02, e + .02].map(v => v.toFixed(2));
     const inBox = x => x.lat >= +bb[0] && x.lat <= +bb[2] && x.lng >= +bb[1] && x.lng <= +bb[3];
     // 1) the OSM extract bundled with the trip (refreshed by a GitHub Action): names show at once
-    const bundled = (window.OSM_FALLBACK || []).filter(inBox);
+    const bundled = (trip.bundled?.osm || []).filter(inBox);
     if (bundled.length) { this._matchCols(routes, cache, bundled); if (onUpdate) onUpdate(); }
     // 2) live Overpass for anything newer, cached for a month
     const ck = 'osm-cols4-' + bb.join(',');

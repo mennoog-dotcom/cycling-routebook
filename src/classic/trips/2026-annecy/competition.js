@@ -14,7 +14,7 @@
  *   short = best elapsed time on that day's short-route segment
  * rider.id = numeric Strava athlete id.
  */
-window.COMPETITION_2026 = {
+export default {
   tripStart: "2026-07-18",
   tripEnd:   "2026-07-24",
   pointsScale: [10, 8, 6, 5, 4, 3, 2, 1],

@@ -18,18 +18,21 @@
  *   Stops    (optional) Rit | Km | Type (koffie/lunch/water/foto) | Naam | Notitie
  *   Cols     (optional) Rit | Naam | Top (m) | Link — overrides auto col names
  */
-const SheetSource = {
+import { SOURCES } from '../trips/index.js';
+
+export const SheetSource = {
   DAY_NAMES: { za: 'Zaterdag', zo: 'Zondag', ma: 'Maandag', di: 'Dinsdag', wo: 'Woensdag', do: 'Donderdag', vr: 'Vrijdag', vrij: 'Vrijdag' },
   XLSX_URL: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
 
+  // { <year>: { trip, competition } } for every sheet-driven trip that could be read
   async loadAll() {
-    const srcs = window.ROUTEBOOK_SOURCES || [];
-    await Promise.all(srcs.map(async src => {
+    const out = {};
+    await Promise.all(SOURCES.map(async src => {
       let tabs = null, mode = 'live';
       try { tabs = await this._fetchXlsx(src.sheetId); } catch (e) { tabs = null; }
       if (!tabs) { try { tabs = await this._fetchGviz(src.sheetId); } catch (e) { tabs = null; } }
       if (!tabs) {
-        const snap = typeof src.snapshot === 'function' ? src.snapshot() : src.snapshot;
+        const snap = src.snapshot;
         if (!snap) return;
         tabs = {}; Object.entries(snap.tabs).forEach(([k, v]) => tabs[k.toLowerCase()] = this.parseCsv(v));
         mode = 'snapshot:' + (snap.takenAt || '');
@@ -37,10 +40,11 @@ const SheetSource = {
       try {
         const { trip, competition } = this.build(src, tabs);
         trip.sourceMode = mode;
-        window[`TRIP_${src.year}`] = trip;
-        if (competition) window[`COMPETITION_${src.year}`] = competition;
+        trip.bundled = src.bundled;   // tracks, OSM names and geocoded address (see auto-data.js)
+        out[src.year] = { trip, competition };
       } catch (e) { console.warn('Sheet kon niet gelezen worden', e); }
     }));
+    return out;
   },
 
   // ── fetching ────────────────────────────────────────────────────────────

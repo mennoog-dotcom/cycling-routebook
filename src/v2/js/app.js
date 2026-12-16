@@ -54,7 +54,7 @@
 
   // ── state ───────────────────────────────────────────────────────────────
   const S = {
-    trip: null, gpx: {}, map: null, styleReady: false,
+    trip: null, competition: null, gpx: {}, map: null, styleReady: false,
     view: null, day: null, rt: 'long',
     imagery: store.get('rb27-imagery') === true,
     markers: [], hover: null, hi: null,
@@ -171,7 +171,7 @@
   }
 
   function initMap() {
-    const cfg = (window.ROUTEBOOK_SOURCES || []).find(s => s.year === 2027) || {};
+    const cfg = window.SOURCES.find(s => s.year === 2027) || {};
     S.map = new maplibregl.Map({
       container: 'map', style: buildStyle(), center: cfg.center || [6.92, 47.92], zoom: 9.3, pitch: 52, bearing: -16,
       maxPitch: 78, attributionControl: { compact: true }, fadeDuration: 200
@@ -959,7 +959,7 @@
 
   // ── klassement ──────────────────────────────────────────────────────────
   function renderKom() {
-    const t = S.trip, comp = window.COMPETITION_2027, riders = t.riders || [];
+    const t = S.trip, comp = S.competition, riders = t.riders || [];
     const worker = (t.backendUrl || '').replace(/\/$/, '');
     let standings = '';
     if (comp && S.standings && S.standings.stageResults) {
@@ -985,7 +985,7 @@
     </div>`;
   }
   async function loadStandings() {
-    const t = S.trip; if (!t || !t.backendUrl || !window.COMPETITION_2027) return;
+    const t = S.trip; if (!t || !t.backendUrl || !S.competition) return;
     try { const r = await fetch(`${t.backendUrl.replace(/\/$/, '')}/standings?year=2027`); if (r.ok) { S.standings = await r.json(); if (S.view === 'kom') render(false); } } catch (e) {}
   }
 
@@ -1111,8 +1111,9 @@
     bindGlobal();
     initApp();
     initMap();
-    await SheetSource.loadAll();
-    S.trip = window.TRIP_2027 || null;
+    const loaded = (await SheetSource.loadAll())[2027] || {};
+    S.trip = loaded.trip || null;
+    S.competition = loaded.competition || null;
     if (!S.trip) { $('#panel').innerHTML = '<div class="panel-inner"><h1 class="mega" style="font-size:64px">Even geduld</h1><p class="fun">Het planningssheet kon niet gelezen worden. Probeer het later opnieuw.</p></div>'; return; }
     AutoData.attach(shim);
     if (S.trip.center) S.map.jumpTo({ center: S.trip.center });

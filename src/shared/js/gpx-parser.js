@@ -1,4 +1,4 @@
-const GPXParser = {
+export const GPXParser = {
   // opts.adaptive: pick the smoothing window from the point spacing (used for
   // sparse Strava route exports); otherwise the classic 15-point window.
   fromBundle(triplets, opts = {}) {

@@ -17,11 +17,14 @@ const App = {
     if (!want) { this._goHome(); return; }
     if (window[`TRIP_${want}`]) this.loadTrip(want);
     // Trips driven by a Google Sheet (see shared/js/sheet-source.js) arrive async.
-    if (typeof SheetSource !== 'undefined') SheetSource.loadAll().then(() => {
+    SheetSource.loadAll().then(trips => {
+      Object.entries(trips).forEach(([year, { trip, competition }]) => {
+        window[`TRIP_${year}`] = trip;
+        if (competition) window[`COMPETITION_${year}`] = competition;
+      });
       if (this.trip) return;
       if (window[`TRIP_${want}`]) this.loadTrip(want); else this._goHome();
     });
-    else if (!this.trip) this._goHome();
   },
 
   // Called by AutoData when tracks, col names or weather arrive.
@@ -297,7 +300,7 @@ const App = {
 
     this.overviewRouteType = 'long';
     const strip = document.getElementById('overview-strip');
-    if (strip) strip.innerHTML = RaceStyle.weekStrip(this, 'long');
+    if (strip) strip.innerHTML = WeekStrip.render(this, 'long');
 
     // Combined klimpunten box + climbers' ranking (collapsible)
     this._renderClassement();

@@ -1,7 +1,7 @@
 /* Fallback copy of the planning sheet, used only when the live Google Sheet
  * cannot be read (offline, or the sheet is not shared by link).
  * Refresh: ask Claude, or paste the tabs as CSV here. */
-window.SHEET_SNAPSHOT_2027 = {
+export default {
  "takenAt": "2026-12-03",
  "tabs": {
   "Rittenschema": ",,,,,,,,,,,,,,,,\nDag,Rittenschema,Kms,HM,Hm/km,Duur,Strava,Comments,segment link,Korte route,Kms,HM,hm/km,duur,Strava,comment,Segment link\nZa,,,,,,,,,,,,,,,,\nZo,,,,,,,,,,,,,,,,\nMa,,,,,,,,,,,,,,,,\nDi,,,,,,,,,,,,,,,,\nWo,,,,,,,,,,,,,,,,\nDo,,,,,,,,,,,,,,,,\nVrij,,,,,,,,,,,,,,,,\n,Totaal,0,0,,,,,,,0,0,,0,,,\n,,,,,,,,,,,,,,,,\n,,,,,,,,,,,,,,,,\nINPUT,Rit,Kms,HM,Hm/km,Duur,Strava,Comments,segment link,Korte route,Kms,HM,hm/km,duur,Strava,comment,Segment link\n1,\"Ballon d'alsace, Planche, Ballon de Servance\",91,\"2,300\",,,https://www.strava.com/routes/3560550358416785532,,,,,,,,,,\n2,Bramont et Brabant,77.46,\"1,823\",,,https://www.strava.com/routes/3560550373204585596,,,,,,,,,,\n3,Grand Ballon,94,\"1,925\",,,https://www.strava.com/routes/3560560165595930152,,,,,,,,,,\n4,1000 meren route,67.88,\"1,409\",,,https://www.strava.com/routes/3560574836032606678,,,,,,,,,,",
