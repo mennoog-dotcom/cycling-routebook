@@ -10,6 +10,7 @@
  *   - Wikipedia photo + intro per col, wind along the route, sun times,
  *     passing times
  */
+import maplibregl from 'maplibre-gl';
 import { RaceStyle } from '../../shared/js/race-style.js';
 import { SheetSource } from '../../shared/js/sheet-source.js';
 import { AutoData } from '../../shared/js/auto-data.js';
@@ -1034,7 +1035,7 @@ function appCard() {
       <span>${standalone() ? 'Je gebruikt de app. Bewaar de kaarten van alle etappes, dan werkt alles ook zonder bereik.' : 'Zet het als app op je telefoon en bewaar de kaarten, dan werkt het ook zonder bereik op de col.'}</span></div></div>
     <div class="ac-actions">
       ${canInstall ? `<button class="btn primary" id="btn-install">${isIOS() ? 'Zet op beginscherm' : 'Installeer app'}</button>` : ''}
-      ${'serviceWorker' in navigator ? `<button class="btn${S.offline ? ' busy' : ''}" id="btn-offline"${S.offline ? ` disabled style="--prog:${S.offline.done / S.offline.total * 100}%"` : ''}>${saved ? 'Offline kaarten bijwerken' : 'Bewaar offline'}</button>` : ''}
+      ${import.meta.env.PROD && 'serviceWorker' in navigator ? `<button class="btn${S.offline ? ' busy' : ''}" id="btn-offline"${S.offline ? ` disabled style="--prog:${S.offline.done / S.offline.total * 100}%"` : ''}>${saved ? 'Offline kaarten bijwerken' : 'Bewaar offline'}</button>` : ''}
     </div>
     <div class="ac-note" id="ac-note">${S.offline ? `Kaarten opslaan… ${Math.round(S.offline.done / S.offline.total * 100)}%` : S.offlineMsg ? esc(S.offlineMsg) : saved ? `Offline bewaard op ${esc(fmtDate(saved.slice(0, 10)))}.` : 'Kaarten van alle etappes, ongeveer 30 MB. Doe het op wifi.'}</div>
   </section>`;
@@ -1091,7 +1092,8 @@ async function saveOffline(btn, note) {
   reg.active.postMessage({ type: 'prefetch', urls: list }, [ch.port2]);
 }
 function initApp() {
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // only in a build: the dev server has no generated service worker
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       reg.update().catch(() => {});

@@ -48,9 +48,8 @@ export const SheetSource = {
 
   // ── fetching ────────────────────────────────────────────────────────────
   async _fetchXlsx(id) {
-    // SheetJS is large, so it is only fetched when a sheet is read. v2 is not built
-    // by Vite yet and gets it as a global from its page instead.
-    const XLSX = window.XLSX || await import('xlsx');
+    // SheetJS is large, so it is only fetched when a sheet is read
+    const XLSX = await import('xlsx');
     const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { credentials: 'omit' });
     if (!r.ok) throw new Error('xlsx ' + r.status);
     const buf = await r.arrayBuffer();
