@@ -1,4 +1,6 @@
-const MapView = {
+import { ChartView } from './chart-view.js';
+
+export const MapView = {
   map: null,
   _animId: null,
   _animProgress: 0,

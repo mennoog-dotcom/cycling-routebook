@@ -1,6 +1,10 @@
 /* Week strip: every day's profile side by side on one height scale, like the
  * route poster of a grand tour. */
-const WeekStrip = {
+import { RaceStyle } from '../../shared/js/race-style.js';
+import { ChartView } from './chart-view.js';
+import { MapView } from './map-view.js';
+
+export const WeekStrip = {
   render(app, rt) {
     const days = app.trip.days;
     const items = days.map((d, i) => {
@@ -38,7 +42,7 @@ const WeekStrip = {
           <path d="${line} L${w.toFixed(1)} ${H} L0 ${H} Z" fill="${color}" fill-opacity=".28"/>
           <path d="${line}" fill="none" stroke="${color}" stroke-width="1.4" vector-effect="non-scaling-stroke"/>${tops}</svg>`;
       } else svg = `<div class="ws-rest">…</div>`;
-      return `<button class="ws-cell" onclick="App.openDay(${i}, '${r === d.shortRoute ? 'short' : 'long'}')" title="${app._esc(r.name || '')}">${head}${svg}
+      return `<button class="ws-cell" data-action="openDay" data-idx="${i}" data-rt="${r === d.shortRoute ? 'short' : 'long'}" title="${app._esc(r.name || '')}">${head}${svg}
         <div class="ws-cell-foot">${Math.round(r.km)} km<br>${(r.hm || 0).toLocaleString('nl-NL')} hm</div></button>`;
     }).join('');
     return `<div class="week-strip-wrap"><div class="ws-title">De week in profiel <span>zelfde schaal · ${base}–${Math.round(maxEle)} m</span></div><div class="week-strip">${cells}</div></div>`;

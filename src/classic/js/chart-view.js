@@ -1,4 +1,7 @@
-const ChartView = {
+export const ChartView = {
+  // The category shown for a climb. The app replaces this to apply hand-set categories.
+  climbCategory(c) { return this.categorize(c); },
+
   _chart: null,
 
   // ─── CLIMB CATEGORISATION (Tour de France style) ─────────────────────────
@@ -50,7 +53,7 @@ const ChartView = {
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
         climbs.forEach(c => {
-          const cat = (typeof App !== 'undefined' && App._climbCategory) ? App._climbCategory(c) : ChartView.categorize(c);
+          const cat = ChartView.climbCategory(c);
           if (!cat) return; // only label categorised climbs
           const x = scales.x.getPixelForValue(c.endDistKm);
           if (!isFinite(x)) return;
@@ -428,7 +431,7 @@ const ChartView = {
     // Climb markers: shaded ascent span + category badge + name at the summit
     let marks = '';
     (climbs || []).forEach(c => {
-      const cat = (typeof App !== 'undefined' && App._climbCategory) ? App._climbCategory(c) : this.categorize(c);
+      const cat = this.climbCategory(c);
       if (c.startDistKm == null || c.endDistKm == null) return;
       const sx = x(c.startDistKm), ex = x(c.endDistKm);
       marks += `<rect x="${sx}" y="0" width="${Math.max(1, ex - sx)}" height="${H}" fill="rgba(255,255,255,0.08)"/>`;
