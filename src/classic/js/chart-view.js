@@ -1,3 +1,6 @@
+import Chart from 'chart.js/auto';
+import { getRelativePosition } from 'chart.js/helpers';
+
 export const ChartView = {
   // The category shown for a climb. The app replaces this to apply hand-set categories.
   climbCategory(c) { return this.categorize(c); },
@@ -156,7 +159,7 @@ export const ChartView = {
       id: 'hoverPlugin',
       afterEvent(chart, event) {
         if (event.event.type === 'mousemove') {
-          const canvasPos = Chart.helpers.getRelativePosition(event.event, chart);
+          const canvasPos = getRelativePosition(event.event, chart);
           const dataX = chart.scales.x.getValueForPixel(canvasPos.x);
           if (dataX >= 0) {
             // Find closest label index

@@ -39,6 +39,7 @@ export default defineConfig({
   build: {
     outDir: out,
     emptyOutDir: true,
+    chunkSizeWarningLimit: 2000,   // MapLibre and the bundled 2026 GPX tracks are large
     rollupOptions: {
       input: {
         home: resolve(root, 'index.html'),

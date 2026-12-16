@@ -7,7 +7,7 @@
  *  - map tiles, terrain, fonts, libraries, photos: cache first, so a map you
  *    have seen (or saved with "Bewaar offline") keeps working
  * Bump VERSION to drop old caches after a big change. */
-const VERSION = 'rb27-v9';
+const VERSION = 'rb27-v10';
 const APP = VERSION + '-app', DATA = VERSION + '-data', TILES = 'rb27-tiles', LIB = 'rb27-lib';
 const SHELL = ['./', './index.html', './js/app.js', './css/app.css', './manifest.webmanifest', './icons/gb-icon-192.png',
   '../shared/js/gpx-parser.js', '../shared/js/race-style.js', '../shared/js/sheet-source.js', '../shared/js/auto-data.js', '../shared/trips/index.js',
@@ -26,7 +26,7 @@ self.addEventListener('activate', e => {
 });
 
 const isTile = u => /tiles\.openfreemap\.org\/(planet\/.+|fonts\/)/.test(u) || /elevation-tiles-prod|tiles\.maps\.eox\.at|upload\.wikimedia\.org|fonts\.gstatic\.com/.test(u);
-const isLib = u => /cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com|fonts\.googleapis\.com/.test(u);
+const isLib = u => /cdn\.jsdelivr\.net|cdn\.sheetjs\.com|cdnjs\.cloudflare\.com|unpkg\.com|fonts\.googleapis\.com/.test(u);
 const isData = u => /docs\.google\.com\/spreadsheets|googleusercontent\.com|workers\.dev|open-meteo\.com|wikipedia\.org|tiles\.openfreemap\.org\/planet$/.test(u);
 
 self.addEventListener('fetch', e => {

@@ -22,7 +22,6 @@ import { SOURCES } from '../trips/index.js';
 
 export const SheetSource = {
   DAY_NAMES: { za: 'Zaterdag', zo: 'Zondag', ma: 'Maandag', di: 'Dinsdag', wo: 'Woensdag', do: 'Donderdag', vr: 'Vrijdag', vrij: 'Vrijdag' },
-  XLSX_URL: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
 
   // { <year>: { trip, competition } } for every sheet-driven trip that could be read
   async loadAll() {
@@ -49,7 +48,9 @@ export const SheetSource = {
 
   // ── fetching ────────────────────────────────────────────────────────────
   async _fetchXlsx(id) {
-    await this._loadScript(this.XLSX_URL, () => window.XLSX);
+    // SheetJS is large, so it is only fetched when a sheet is read. v2 is not built
+    // by Vite yet and gets it as a global from its page instead.
+    const XLSX = window.XLSX || await import('xlsx');
     const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { credentials: 'omit' });
     if (!r.ok) throw new Error('xlsx ' + r.status);
     const buf = await r.arrayBuffer();
@@ -71,14 +72,6 @@ export const SheetSource = {
     // gviz silently serves the FIRST tab for unknown names: drop duplicates of it
     names.forEach((n, i) => { if (texts[i] && (i === 0 || texts[i] !== texts[0])) tabs[n.toLowerCase()] = this.parseCsv(texts[i]); });
     return tabs;
-  },
-
-  _loadScript(url, ready) {
-    if (ready()) return Promise.resolve();
-    return new Promise((res, rej) => {
-      const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = rej;
-      document.head.appendChild(s);
-    });
   },
 
   parseCsv(text) {
