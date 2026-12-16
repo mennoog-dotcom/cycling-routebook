@@ -29,7 +29,7 @@ const collectV2Files = () => ({
 });
 
 // Generates the precache list for src/v2/sw.js and writes it to dist/v2/sw.js.
-// The manifest and icons are plain files in src/public/v2, so their addresses
+// The manifest and icons are plain files in public/v2, so their addresses
 // never change and installed apps keep working.
 const v2ServiceWorker = () => VitePWA({
   strategies: 'injectManifest',
